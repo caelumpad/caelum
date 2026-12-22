@@ -76,7 +76,7 @@ D = 'A coin launchpad for Robinhood Chain. Coins that graduate get a locked pool
 
 def put(name, text):
     with open(name, 'w', encoding='utf-8', newline='\n') as f: f.write(text)
-put('index.html', page('Caelum, the coin launchpad with a soft landing', D, INDEX, ['curve.js', 'coin.js', 'sky.js', 'coin3d.js']))
-put('launch.html', page('Prepare a coin on Caelum', 'Fill in a coin, see it as a gold medal and rehearse its launch.', LAUNCH, ['curve.js', 'coin.js', 'coin3d.js', 'launch.js'], 'index.html'))
+put('index.html', page('Caelum, the coin launchpad with a soft landing', D, INDEX, ['curve.js', 'coin.js', 'sky.js', 'coin3d.js']).replace('<head>', '<head><link rel="canonical" href="https://__DOMAIN__/">', 1))
+put('launch.html', page('Prepare a coin on Caelum', 'Fill in a coin, see it as a gold medal and rehearse its launch.', LAUNCH, ['curve.js', 'coin.js', 'coin3d.js', 'launch.js'], 'index.html').replace('<head>', '<head><link rel="canonical" href="https://__DOMAIN__/launch.html">', 1))
 put('404.html', page('Page not found on Caelum', 'This page does not exist.', NONE, [], 'index.html').replace('<head>', '<head><base href="/">'))
 put('assets/icon.svg', OLDMARK.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))
