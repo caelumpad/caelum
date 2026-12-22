@@ -1,0 +1,57 @@
+// Caelum owner panel server. caelumpad.xyz itself stays static on nginx; nginx forwards only /api/panel/*, /api/burns and
+// the secret owner page to this process (127.0.0.1). The owner page exists only at OWNER_PATH.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const PORT = +(process.env.PORT || 5768);
+const OWNER_PATH = String(process.env.OWNER_PATH || '').replace(/\/+$/, '');
+if (!/^\/owner-[a-f0-9]{16,}$/.test(OWNER_PATH)) { console.error('Set OWNER_PATH to /owner-<at least 16 hex chars>'); process.exit(1); }
+let P; const panel = async () => (P ||= await import('./panel.mjs'));
+
+const hits = new Map();
+const limited = (k, max) => { const now = Date.now(), v = hits.get(k) || { n: 0, t: now }; if (now - v.t > 60_000) { v.n = 0; v.t = now; } v.n++; hits.set(k, v); if (hits.size > 5000) hits.clear(); return v.n > max; };
+const miss = new Map();
+const blocked = (ip) => { const v = miss.get(ip); return v && v.n >= 10 && Date.now() - v.t < 600_000; };
+const missed = (ip) => { const v = miss.get(ip) || { n: 0, t: Date.now() }; if (Date.now() - v.t > 600_000) { v.n = 0; v.t = Date.now(); } v.n++; miss.set(ip, v); };
+const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'cache-control': 'no-store' };
+const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type, ...SEC }); res.end(body); };
+const json = (res, code, v) => send(res, code, JSON.stringify(v));
+const bodyOf = (req) => new Promise((ok, bad) => { let s = ''; req.on('data', (d) => { s += d; if (s.length > 20_000) { bad(Object.assign(new Error('Request too large.'), { status: 413 })); req.destroy(); } }); req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { bad(Object.assign(new Error('Bad JSON.'), { status: 400 })); } }); });
+
+async function route(p, req, ip) {
+  if (blocked(ip)) throw Object.assign(new Error('Too many failed sign-ins. Wait 10 minutes.'), { status: 429 });
+  if (limited('panel:' + ip, 60)) throw Object.assign(new Error('Too many requests. Wait a minute.'), { status: 429 });
+  const X = await panel();
+  const body = req.method === 'POST' ? await bodyOf(req) : {};
+  if (p === '/api/panel/open') return { claimOpen: X.claimOpen() };
+  if (p === '/api/panel/nonce' && req.method === 'POST') return X.authNonce(body.wallet);
+  if (p === '/api/panel/verify' && req.method === 'POST') { try { return X.authVerify(body.wallet, body.nonce, body.signature); } catch (e) { missed(ip); throw e; } }
+  const key = String(req.headers['x-panel-key'] || '');
+  if (!X.sessionOk(key)) throw Object.assign(new Error('Your session ended. Connect the wallet again.'), { status: 401 });
+  const me = X.sessionWallet(key);                       // actions always use the signed-in owner wallet
+  if (p === '/api/panel/status') return X.status();
+  if (p === '/api/panel/token' && req.method === 'POST') return X.saveToken(body);
+  if (p === '/api/panel/owner-quote' && req.method === 'POST') return X.ownerBuyQuote(body.usd, me);
+  if (p === '/api/panel/owner-devburn' && req.method === 'POST') return X.ownerDevBurnTx(me);
+  if (p === '/api/panel/owner-record' && req.method === 'POST') return X.ownerRecord(body.hash);
+  throw Object.assign(new Error('Not found.'), { status: 404 });
+}
+
+http.createServer(async (req, res) => {
+  const ip = String(req.headers['x-real-ip'] || req.socket.remoteAddress || '');
+  const p = decodeURIComponent((req.url || '/').split('?')[0]);
+  try {
+    if (p.startsWith('/api/panel/')) return json(res, 200, await route(p, req, ip));
+    if (p === '/api/burns') { if (limited('pub:' + ip, 120)) return json(res, 429, { error: 'Slow down.' }); return json(res, 200, (await panel()).publicView()); }
+    if (p === OWNER_PATH || p === OWNER_PATH + '/') return send(res, 200, fs.readFileSync(path.join(ROOT, 'owner', 'index.html'), 'utf8').replace('src="owner.js"', `src="${OWNER_PATH}/owner.js"`), 'text/html; charset=utf-8');
+    if (p === OWNER_PATH + '/owner.js') return send(res, 200, fs.readFileSync(path.join(ROOT, 'owner', 'owner.js')), 'text/javascript; charset=utf-8');
+    if (p === '/healthz') return json(res, 200, { ok: true });
+    return json(res, 404, { error: 'Not found.' });
+  } catch (e) {
+    const code = e.status || 400; if (code >= 500) console.error(e);
+    return json(res, code, { error: String(e.message || e).slice(0, 400) });
+  }
+}).listen(PORT, '127.0.0.1', () => console.log(`caelum panel on 127.0.0.1:${PORT}`));
