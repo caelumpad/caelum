@@ -1,0 +1,82 @@
+# Writes the pages from one shared header and footer:  python build.py
+import math, os
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'site'))
+
+MARK = '<img class="mk" src="assets/badge.png" width="40" height="40" alt="">'
+OLDMARK = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="11" ry="14.5" fill="#8db4dc" stroke="#a87a22" stroke-width="2.6"/><path d="M16 27V13" stroke="#fbfcfd" stroke-width="1.6"/><circle cx="16" cy="10.5" r="3.8" fill="#f0c860" stroke="#7d5413"/></svg>'
+
+def wreath():
+    o = ''
+    for side in (1, -1):
+        for i in range(10):
+            a = math.radians(90 + side * (12 + i * 15.5))
+            x, y = 100 + 80 * math.cos(a), 100 + 80 * math.sin(a)
+            along = math.degrees(a) + side * 90
+            for k in (-28, 28):
+                o += f'<ellipse cx="{x:.1f}" cy="{y:.1f}" rx="13" ry="4.8" transform="rotate({along + k:.0f} {x:.1f} {y:.1f}) translate(9 0)"/>'
+    return '<svg class="wreath" viewBox="-10 -10 220 220" aria-hidden="true"><g fill="#5c8245" stroke="#2f4728" stroke-width="1">' + o + '</g></svg>'
+
+COIN = '<div class="coin" id="coin"><div class="burst"></div>' + wreath() + '<div class="disc"><div class="face" id="face"></div></div></div>'
+
+def page(title, desc, body, js, home=''):
+    return f'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title><meta name="description" content="{desc}"><meta name="theme-color" content="#fbfcfd">
+<meta property="og:title" content="{title}"><meta property="og:description" content="{desc}"><meta property="og:image" content="https://__DOMAIN__/assets/og.jpg"><meta property="og:type" content="website"><meta property="og:site_name" content="Caelum"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.png" type="image/png"><link rel="apple-touch-icon" href="assets/apple-touch.png"><link rel="preload" href="assets/fonts/castoro-titling.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="motion.css"><link rel="stylesheet" href="polish.css"><script src="js.js"></script></head>
+<body><a class="skip" href="#main">Skip to content</a>
+<header class="nav"><div class="wrap"><a class="brand" href="index.html">{MARK}Caelum</a><a class="l" href="{home}#rehearse">Rehearse</a><a class="l" href="{home}#rules">Rules</a><a class="l" href="{home}#questions">Questions</a><a class="l" href="https://x.com/caelumpad" id="xl" target="_blank" rel="noopener">X</a><a class="l" href="" id="gh" hidden>GitHub</a><a class="btn" href="launch.html">Prepare a coin</a></div></header>
+<main id="main">{body}</main>
+<footer><div class="wrap fcols"><div><a class="brand" href="index.html">{MARK}Caelum</a><p class="tag">A coin launchpad for Robinhood Chain with a soft landing.</p><p class="state"><i></i>Rehearsal is open. Launching opens after the contract audit.</p></div><nav aria-label="Footer"><a href="{home}#rehearse">Rehearse</a><a href="{home}#rules">Rules</a><a href="{home}#questions">Questions</a><a href="launch.html">Prepare a coin</a><a href="https://x.com/caelumpad" target="_blank" rel="noopener">X (@caelumpad)</a><a class="fgh" id="fgh" href="" hidden>GitHub</a></nav></div><div class="wrap fine"><p>Coins launched by anyone can lose all their value. Nothing here is financial advice. Caelum is independent and is not part of Robinhood.</p><p>&copy; 2026 Caelum</p></div></footer>
+<script src="config.js"></script><script src="links.js"></script>{''.join(f'<script src="{j}"></script>' for j in js)}<script src="motion.js"></script></body></html>'''
+
+INDEX = f'''
+<section class="hero" id="hero"><div class="stage" id="stage"><picture><source media="(max-aspect-ratio:4/5)" srcset="assets/hero-tall.webp"><img src="assets/hero.webp" alt="Baroque ceiling painting: robed angels raise laurel wreaths and gold coins around an open blue sky" fetchpriority="high"></picture><div class="rays"></div><canvas id="dust" aria-hidden="true"></canvas><div class="veil"></div><div class="hcoin" aria-hidden="true"><div class="coin3d" data-front="assets/coin3-front.webp" data-back="assets/coin3-back.webp"></div></div>
+<div class="say"><p class="kick">Robinhood Chain launchpad</p><h1 aria-label="Every coin starts on the ground"><span class="w" aria-hidden="true"><span style="--i:0">Every</span></span> <span class="w" aria-hidden="true"><span style="--i:1">coin</span></span> <span class="w" aria-hidden="true"><span style="--i:2">starts</span></span> <span class="w" aria-hidden="true"><span style="--i:3">on</span></span> <span class="w" aria-hidden="true"><span style="--i:4">the</span></span> <span class="w" aria-hidden="true"><span style="--i:5">ground</span></span></h1><p class="sub">A coin launchpad for Robinhood Chain. If a coin never rises, its buyers share the ETH that is left.</p><a class="btn" href="#rehearse">Rehearse a launch</a></div><div class="say2" aria-hidden="true"><p class="kick">Past the clouds</p><p class="big">72 hours to reach the laurel</p><p class="sm">If a coin never gets there, the ETH that is left goes back to its buyers.</p></div><a class="cue" href="#rehearse" aria-hidden="true" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></a></div></section>
+
+<section class="sky" id="rehearse"><div class="wrap">
+<div class="air" id="air"><svg class="chart" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="all" id="all"/><path class="run" id="run"/></svg><div class="alt" id="l-top"><span>Laurel · 20 ETH cap</span></div><div class="alt" id="l-mid"><span>10 ETH cap</span></div><div class="alt" id="l-bot"><span>Launch · 1.25 ETH cap</span></div><div class="ticks" id="ticks" aria-hidden="true"></div>{COIN}</div>
+<div class="desk"><span class="eye">Try it</span><h2>Rehearse a launch</h2><p>This runs in your browser with the planned launch rules. No wallet and no real money.</p>
+<dl class="nums"><div><dt>Raised</dt><dd id="raised"></dd></div><div><dt>Market cap</dt><dd id="cap"></dd></div><div><dt>You hold</dt><dd id="hold"></dd></div><div><dt>You could sell for</dt><dd id="worth"></dd></div></dl>
+<div class="who" role="radiogroup" aria-label="Who is trading"><label><input type="radio" name="who" value="you" checked><span>You</span></label><label><input type="radio" name="who" value="crowd"><span>Everyone else</span></label></div>
+<div class="row"><button class="btn" data-buy="0.1">Buy 0.1 ETH</button><button class="btn" data-buy="0.5">Buy 0.5 ETH</button><button class="btn" data-buy="1">Buy 1 ETH</button></div>
+<div class="row two"><button class="btn quiet" id="half">Sell half</button><button class="btn quiet" id="all">Sell all</button><button class="btn quiet" id="wait">Let 72 hours pass</button><button class="btn quiet" id="reset">Start over</button></div>
+<p class="note" id="note" aria-live="polite"></p><ol class="log" id="log" aria-label="Earlier moves"></ol></div></div></section>
+
+<section class="band"><div class="wrap rise"><img src="assets/angel.webp" width="864" height="1152" alt="White marble angel holding a gold coin up to the light" loading="lazy">
+<div><span class="eye">Two endings</span><h2>Up to the laurel, or softly down</h2><p class="lead">Every coin gets 72 hours and the same two endings.</p>
+<ol class="steps"><li><span class="ico"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 21h22"/><circle cx="14" cy="15.5" r="4"/></svg></span><div><h3>On the ground</h3><p>Anyone can launch a coin. The supply is always one billion and the creator gets no free tokens.</p></div></li><li><span class="ico"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 22C12 20 18 14 22 6"/><path d="M15 5.5h7.5V13"/></svg></span><div><h3>Rising</h3><p>Each buy lifts the price along one fixed curve. You can sell back to the curve whenever you like.</p></div></li><li><span class="ico"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M9 23C3.5 18.5 3.5 10 8 5.5M19 23c5.5-4.5 5.5-13 1-17.5"/><circle cx="14" cy="13.5" r="3.6"/></svg></span><div><h3>Laurel</h3><p>At 4 ETH the coin graduates. The ETH and the last 200 million tokens become a trading pool that nobody can withdraw.</p></div></li><li><span class="ico"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 4v14"/><path d="M8 12.5l6 6 6-6"/><path d="M4 24h20"/></svg></span><div><h3>Soft landing</h3><p>If 72 hours pass first, trading stops. The ETH left goes back to buyers, and everyone gets the same percentage of what they still have in.</p></div></li></ol></div></div></section>
+
+<section class="band vs" id="why"><div class="wrap"><span class="eye">Why Caelum</span><h2>When a coin fails</h2><p class="lead">Most coins never graduate. What happens next is the difference.</p><div class="cmp"><div class="col old"><h3>Most launchpads</h3><ul><li>Trading continues on a dead curve</li><li>Late buyers are left holding tokens nobody wants</li><li>The ETH stays in the curve for whoever sells first</li></ul></div><div class="col new"><img src="assets/coin-face.webp" width="64" height="64" alt=""><h3>Caelum</h3><ul><li>After 72 hours without the laurel, trading stops</li><li>The ETH left goes back to buyers</li><li>Everyone gets the same percentage of what they still have in</li></ul></div></div></div></section>
+<section class="band marble" id="rules"><div class="wrap"><span class="eye">Same for every coin</span><h2>The rules, in numbers</h2><p class="lead">These are the same for every coin, and the rehearsal above uses them too.</p>
+<dl class="tabs"><div class="tab"><dt>Supply</dt><dd><b>1,000,000,000</b><span>800 million are sold on the curve and 200 million go into the pool.</span></dd></div><div class="tab"><dt>Graduation</dt><dd><b>4 ETH</b><span>Market cap moves from 1.25 ETH at launch to 20 ETH at the laurel.</span></dd></div><div class="tab"><dt>Time limit</dt><dd><b>72 hours</b><span>Counted from the launch. It cannot be extended.</span></dd></div><div class="tab"><dt>Trading fee</dt><dd><b>1%</b><span>Taken on buys and sells. 70% goes to the creator and 30% to Caelum.</span></dd></div><div class="tab"><dt>Landing fee</dt><dd><b>None</b><span>Trading fees already paid are not returned.</span></dd></div><div class="tab"><dt>Transfers</dt><dd><b>After the laurel</b><span>Until then tokens only move to and from the curve, so every refund can be counted.</span></dd></div></dl></div></section>
+
+<section class="band" id="questions"><div class="wrap split"><div class="qhead"><span class="eye">Before you start</span><h2>Questions</h2><p class="lead">Still unsure? Rehearse a coin first. It runs on the same rules and costs nothing.</p><a class="more" href="#rehearse">Open the rehearsal <span aria-hidden="true">&rarr;</span></a></div><div>
+<details open><summary>Can I launch a coin today?</summary><p>Not yet. The contracts still have to be written, tested and reviewed. You can prepare a coin and rehearse it now.</p></details>
+<details><summary>Do I get all my money back if a coin lands?</summary><p>Not always. If some people sold at a profit earlier, less ETH is left than was paid in. Everyone still in gets the same percentage of it.</p></details>
+<details><summary>Can a creator profit from a coin that fails?</summary><p>A landing never returns more than a wallet still has in. A creator can still sell early, and keeps their share of the trading fees.</p></details>
+<details><summary>What happens after the laurel?</summary><p>The coin trades in its own pool and the landing no longer applies. The price can go up or down like any other coin.</p></details>
+<details><summary>Is there a $CAELUM token?</summary><p>Yes. $CAELUM launches on Pons on Robinhood Chain, paired with ETH. Once it is live, its contract address shows at the top of every page on caelumpad.xyz, with the tokens the team has bought back and sent to 0x…dEaD. Any other address is not ours.</p></details>
+</div></div></section>
+
+<section class="end"><div class="wrap"><div class="coin3d" aria-hidden="true" data-front="assets/coin3-front.webp" data-back="assets/coin3-back.webp"></div><h2>Your coin is waiting on the ground</h2><p class="lead">Give it a name and a picture, then watch it rise in the rehearsal.</p><a class="btn" href="launch.html">Prepare a coin</a></div></section>'''
+
+LAUNCH = f'''<div class="prep"><div class="wrap forge"><div class="fhead"><h1>Prepare a coin</h1><p class="lead">Fill this in, then rehearse it in the sky. Everything stays in your browser.</p></div><form id="form" novalidate>
+<div class="pair"><div class="field"><label for="name">Name</label><input type="text" id="name" maxlength="32" autocomplete="off" placeholder="Morning Star" aria-describedby="e-name"><div class="err" id="e-name" hidden>Give the coin a name.</div></div>
+<div class="field"><label for="tick">Ticker</label><div class="pre"><span aria-hidden="true">$</span><input type="text" id="tick" maxlength="10" autocomplete="off" placeholder="STAR" aria-describedby="e-tick"></div><div class="err" id="e-tick" hidden>2 to 10 letters or numbers.</div></div></div>
+<div class="field"><label class="drop" id="drop"><input type="file" id="img" accept="image/png,image/jpeg,image/webp,image/gif"><span class="thumb"><img id="thumb" alt="" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 8"/></svg></span><span><b id="pick">Choose a picture</b><small>or drop one here</small></span></label><small>Square works best. PNG, JPG, WebP or GIF.</small><div class="err" id="e-img" role="alert" hidden>That file could not be read as a picture.</div></div>
+<div class="field"><label for="desc">Description (optional)</label><textarea id="desc" maxlength="280" aria-describedby="d-count"></textarea><small class="count" id="d-count">0 / 280</small></div>
+<div class="field"><label for="link">Website or X link (optional)</label><input type="url" id="link" maxlength="200" placeholder="https://" aria-describedby="e-link"><div class="err" id="e-link" hidden>Start the link with https://</div></div>
+<div class="field"><label for="first">Your first buy, in ETH (optional)</label><input type="number" id="first" min="0" step="0.01" inputmode="decimal" placeholder="0"><div class="chips" role="group" aria-label="Quick amounts"><button type="button" data-f="0">None</button><button type="button" data-f="0.1">0.1</button><button type="button" data-f="0.5">0.5</button><button type="button" data-f="1">1 ETH</button></div><small>You buy on the same curve as everyone else.</small></div>
+<p class="closed"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span><b>Launching opens after the contract audit.</b> You can rehearse this coin today.</span></p><button class="btn">Rehearse this coin</button></form>
+<aside class="view" aria-label="Preview"><div class="top"><div class="coin3d" id="coin3" aria-hidden="true" data-front="assets/coin3-front.webp" data-back="assets/coin3-back.webp"></div><div id="face" hidden></div></div><div class="in"><h2 id="p-name">Your coin</h2><p class="tick" id="p-tick">TICKER</p><p id="p-desc"></p><dl class="nums"><div><dt>Your first buy gets</dt><dd id="p-got"></dd></div><div><dt>Market cap after it</dt><dd id="p-cap"></dd></div></dl><div class="bar" aria-hidden="true"><i id="p-bar"></i></div></div></aside></div></div>'''
+
+NONE = '<div class="wrap band"><h1>Nothing up here</h1><p class="lead">This page does not exist.</p><p style="margin-top:24px"><a class="btn" href="index.html">Back to Caelum</a></p></div>'
+D = 'A coin launchpad for Robinhood Chain. Coins that graduate get a locked pool. Coins that do not return their remaining ETH to buyers.'
+
+def put(name, text):
+    with open(name, 'w', encoding='utf-8', newline='\n') as f: f.write(text)
+put('index.html', page('Caelum, the coin launchpad with a soft landing', D, INDEX, ['curve.js', 'coin.js', 'sky.js', 'coin3d.js']))
+put('launch.html', page('Prepare a coin on Caelum', 'Fill in a coin, see it as a gold medal and rehearse its launch.', LAUNCH, ['curve.js', 'coin.js', 'coin3d.js', 'launch.js'], 'index.html'))
+put('404.html', page('Page not found on Caelum', 'This page does not exist.', NONE, [], 'index.html').replace('<head>', '<head><base href="/">'))
+put('assets/icon.svg', OLDMARK.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))
