@@ -215,3 +215,4 @@ footer .mk{flex:none;width:40px;height:40px;border-radius:50%;box-shadow:0 2px 8
 .cabar .caburn{color:#f3d58a;font-weight:600;text-decoration:none;border-bottom:1px dashed rgba(243,213,138,.5);margin-left:auto}.cabar .caburn+.cabuy{margin-left:0}
 @media(max-width:560px){.cabar .caburn{display:none}}
 @media(max-width:560px){.cabar .caburn+.cabuy{margin-left:auto}}
+@media (max-width:760px){footer nav a,footer .fgh,.more{display:inline-flex;align-items:center;min-height:44px}footer nav{gap:0 32px}}
