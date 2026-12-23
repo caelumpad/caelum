@@ -90,3 +90,13 @@ contract Greedy {
         }
     }
 }
+
+/// Test only: leaves a token synced in the PoolManager, then makes the last buy, to try to stop the pool from opening.
+contract Syncer {
+    function go(IPoolManager m, Caelum pad, address token) external payable {
+        m.sync(Currency.wrap(token));
+        pad.buy{value: msg.value}(token, 0);
+    }
+
+    receive() external payable {}
+}
