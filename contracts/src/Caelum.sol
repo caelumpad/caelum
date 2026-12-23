@@ -7,7 +7,7 @@ import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
-import {ModifyLiquidityParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
 
@@ -99,8 +99,11 @@ contract CaelumHook {
 /// @title Caelum launchpad
 /// @notice Every coin gets a fixed time on a bonding curve to raise the laurel amount.
 /// Reach it: the raised ETH and the pool share of the supply become a full-range Uniswap v4 pool that
-/// this contract holds and can never remove. Miss it: trading stops and the ETH left on the curve is
-/// shared by the wallets that still have ETH in, all at the same percentage.
+/// this contract holds and can never remove. Miss it: trading stops and every wallet takes back all the
+/// ETH it still has in.
+/// The rule that makes this safe: until the laurel no wallet can take out more ETH than it put in. So the
+/// ETH on the curve always equals the sum of what every wallet still has in, to the wei, and one person
+/// using several wallets can never walk away with somebody else's ETH.
 contract Caelum is IUnlockCallback {
     enum State {
         None,
@@ -114,9 +117,8 @@ contract Caelum is IUnlockCallback {
         uint64 deadline;
         State state;
         uint128 liquidity;
-        uint256 raised; // net ETH on the curve
+        uint256 raised; // ETH on the curve, always equal to the sum of net over all wallets
         uint256 sold; // coins out of the curve
-        uint256 positive; // sum of every wallet's net ETH in, counting only wallets above zero
     }
 
     uint256 public constant SUPPLY = 1_000_000_000 ether;
@@ -142,16 +144,16 @@ contract Caelum is IUnlockCallback {
     IHooks public hook;
 
     mapping(address => Coin) public coins;
-    mapping(address => mapping(address => int256)) public net;
-    mapping(address => mapping(address => bool)) public refunded;
+    mapping(address => mapping(address => uint256)) public net; // ETH a wallet still has in a coin, after fees
     mapping(address => uint256) public owed;
     address[] public allCoins;
     uint256 private _lock = 1;
 
-    event Launched(address indexed token, address indexed creator, string name, string symbol, uint256 deadline);
+    event Launched(address indexed token, address indexed creator, string name, string symbol, string info, uint256 deadline);
     event Trade(address indexed token, address indexed trader, bool buy, uint256 eth, uint256 coins, uint256 fee, uint256 raised, uint256 sold);
     event Laurel(address indexed token);
     event PoolOpened(address indexed token, uint128 liquidity, uint256 eth, uint256 coins);
+    event PoolTrade(address indexed token, address indexed trader, bool buy, uint256 eth, uint256 coins);
     event Refund(address indexed token, address indexed wallet, uint256 eth);
     event PoolFees(address indexed token, uint256 eth, uint256 coins);
     event Withdraw(address indexed to, uint256 eth);
@@ -213,18 +215,20 @@ contract Caelum is IUnlockCallback {
     // ---------------------------------------------------------------- launch and trade
 
     /// @notice Launch a coin. Any ETH sent is the creator's first buy.
-    function launch(string calldata name_, string calldata symbol_, uint256 minCoins) external payable guard returns (address token) {
+    /// @param info description, link and picture hash as JSON. It is only written to the event log.
+    function launch(string calldata name_, string calldata symbol_, string calldata info, uint256 minCoins) external payable guard returns (address token) {
         require(address(hook) != address(0), "Caelum: not open yet");
         uint256 nl = bytes(name_).length;
         uint256 sl = bytes(symbol_).length;
         require(nl > 0 && nl <= 32 && sl > 0 && sl <= 10, "Caelum: name 1-32, ticker 1-10");
+        require(bytes(info).length <= 1200, "Caelum: info too long");
         token = address(new CaelumToken(name_, symbol_, SUPPLY));
         Coin storage c = coins[token];
         c.creator = msg.sender;
         c.deadline = uint64(block.timestamp + window);
         c.state = State.Sky;
         allCoins.push(token);
-        emit Launched(token, msg.sender, name_, symbol_, c.deadline);
+        emit Launched(token, msg.sender, name_, symbol_, info, c.deadline);
         if (msg.value > 0) _buy(token, minCoins);
     }
 
@@ -232,20 +236,23 @@ contract Caelum is IUnlockCallback {
         _buy(token, minCoins);
     }
 
+    /// @notice Sell coins back to the curve. A wallet can take out at most the ETH it still has in: if the
+    /// coins are worth more, only as many as cover that are taken and the wallet keeps the rest.
     function sell(address token, uint256 amount, uint256 minEth) external guard {
         Coin storage c = _open(token);
         require(amount > 0, "Caelum: nothing to sell");
-        uint256 x = V + c.raised;
-        uint256 y = T0 - c.sold;
-        uint256 gross = x - _ceilDiv(K, y + amount);
-        if (gross > c.raised) gross = c.raised;
-        require(gross > 0, "Caelum: too small");
+        require(CaelumToken(token).balanceOf(msg.sender) >= amount, "Caelum: balance");
+        uint256 mineIn = net[token][msg.sender];
+        require(mineIn > 0, "Caelum: you already took out what you put in");
+        uint256 gross;
+        (gross, amount) = _sale(c, mineIn, amount);
+        require(gross > 0 && amount > 0, "Caelum: too small");
         uint256 fee = gross * FEE_BPS / 10_000;
         uint256 pay = gross - fee;
         require(pay >= minEth, "Caelum: price moved");
         c.sold -= amount;
         c.raised -= gross;
-        _setNet(token, c, msg.sender, net[token][msg.sender] - int256(gross));
+        net[token][msg.sender] = mineIn - gross;
         _fee(c, fee);
         CaelumToken(token).transferFrom(msg.sender, address(this), amount);
         emit Trade(token, msg.sender, false, pay, amount, fee, c.raised, c.sold);
@@ -275,7 +282,7 @@ contract Caelum is IUnlockCallback {
         require(out > 0 && out >= minCoins, "Caelum: price moved");
         c.raised += netIn;
         c.sold += out;
-        _setNet(token, c, msg.sender, net[token][msg.sender] + int256(netIn));
+        net[token][msg.sender] += netIn;
         _fee(c, fee);
         CaelumToken(token).transfer(msg.sender, out);
         emit Trade(token, msg.sender, true, used, out, fee, c.raised, c.sold);
@@ -299,11 +306,12 @@ contract Caelum is IUnlockCallback {
         manager.unlock(abi.encode(uint8(0), token));
     }
 
-    /// @notice After the time runs out without the laurel, each wallet takes back its share of the ETH left.
+    /// @notice After the time runs out without the laurel, each wallet takes back all the ETH it still has in.
     function refund(address token) external guard {
         uint256 amt = refundable(token, msg.sender);
         require(amt > 0, "Caelum: nothing to refund");
-        refunded[token][msg.sender] = true;
+        net[token][msg.sender] = 0;
+        coins[token].raised -= amt;
         emit Refund(token, msg.sender, amt);
         _send(msg.sender, amt);
     }
@@ -312,6 +320,19 @@ contract Caelum is IUnlockCallback {
     function collect(address token) external guard {
         require(coins[token].state == State.Pool, "Caelum: no pool");
         manager.unlock(abi.encode(uint8(1), token));
+    }
+
+    /// @notice Trade a coin in its pool after the laurel. Send ETH to buy, or approve this contract and pass
+    /// coinsIn to sell. The only fee is the pool's own 1%. The pool is also open to every other v4 router.
+    function swap(address token, uint256 coinsIn, uint256 minOut) external payable guard returns (uint256 out) {
+        require(coins[token].state == State.Pool, "Caelum: no pool");
+        require((msg.value > 0) != (coinsIn > 0), "Caelum: ETH or coins, not both");
+        uint256 used;
+        (out, used) = abi.decode(manager.unlock(abi.encode(uint8(2), token, msg.sender, msg.value, coinsIn)), (uint256, uint256));
+        require(out > 0 && out >= minOut, "Caelum: price moved");
+        if (msg.value > 0) emit PoolTrade(token, msg.sender, true, used, out);
+        else emit PoolTrade(token, msg.sender, false, out, used);
+        if (msg.value > used) _send(msg.sender, msg.value - used);
     }
 
     function withdraw() external guard {
@@ -335,6 +356,7 @@ contract Caelum is IUnlockCallback {
             uint256 eth = uint256(uint128(-d.amount0()));
             uint256 coinsIn = uint256(uint128(-d.amount1()));
             require(eth <= goal && coinsIn <= POOL, "Caelum: pool math");
+            manager.sync(key.currency0); // clears a token someone may have left synced in this transaction
             manager.settle{value: eth}();
             manager.sync(key.currency1);
             CaelumToken(token).transfer(address(manager), coinsIn);
@@ -343,6 +365,9 @@ contract Caelum is IUnlockCallback {
             if (goal > eth) owed[treasury] += goal - eth;
             if (POOL > coinsIn) CaelumToken(token).transfer(DEAD, POOL - coinsIn);
             emit PoolOpened(token, l, eth, coinsIn);
+        } else if (action == 2) {
+            (,, address who, uint256 ethIn, uint256 coinsIn) = abi.decode(data, (uint8, address, address, uint256, uint256));
+            return _swap(key, token, who, ethIn, coinsIn);
         } else {
             (BalanceDelta d,) = manager.modifyLiquidity(key, ModifyLiquidityParams(LOWER, UPPER, 0, 0), "");
             uint256 eth = d.amount0() > 0 ? uint256(uint128(d.amount0())) : 0;
@@ -364,6 +389,32 @@ contract Caelum is IUnlockCallback {
         return "";
     }
 
+    /// Pays exactly what the pool asks from the trader's own ETH or coins, and sends the result straight to them.
+    function _swap(PoolKey memory key, address token, address who, uint256 ethIn, uint256 coinsIn) internal returns (bytes memory) {
+        bool isBuy = ethIn > 0;
+        uint256 amountIn = isBuy ? ethIn : coinsIn;
+        require(amountIn <= uint256(uint128(type(int128).max)), "Caelum: too much");
+        BalanceDelta d = manager.swap(
+            key,
+            SwapParams(isBuy, -int256(amountIn), isBuy ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1),
+            ""
+        );
+        (int128 paid, int128 got) = isBuy ? (d.amount0(), d.amount1()) : (d.amount1(), d.amount0());
+        require(paid < 0 && got > 0, "Caelum: too small");
+        uint256 used = uint256(uint128(-paid));
+        uint256 out = uint256(uint128(got));
+        if (isBuy) {
+            manager.sync(key.currency0);
+            manager.settle{value: used}();
+        } else {
+            manager.sync(key.currency1);
+            CaelumToken(token).transferFrom(who, address(manager), used);
+            manager.settle();
+        }
+        manager.take(isBuy ? key.currency1 : key.currency0, who, out);
+        return abi.encode(out, used);
+    }
+
     // ---------------------------------------------------------------- views
 
     function poolKey(address token) public view returns (PoolKey memory) {
@@ -378,11 +429,7 @@ contract Caelum is IUnlockCallback {
     }
 
     function refundable(address token, address wallet) public view returns (uint256) {
-        Coin storage c = coins[token];
-        if (stateOf(token) != 4 || refunded[token][wallet] || c.positive == 0) return 0;
-        int256 n = net[token][wallet];
-        if (n <= 0) return 0;
-        return FullMath.mulDiv(uint256(n), c.raised, c.positive);
+        return stateOf(token) == 4 ? net[token][wallet] : 0;
     }
 
     function quoteBuy(address token, uint256 eth) external view returns (uint256 coinsOut, uint256 used) {
@@ -398,12 +445,14 @@ contract Caelum is IUnlockCallback {
         used = eth;
     }
 
-    function quoteSell(address token, uint256 amount) external view returns (uint256 eth) {
+    /// @return eth what the wallet receives after the fee
+    /// @return coinsTaken how many coins the sale takes, less than amount when the wallet's limit is reached
+    function quoteSell(address token, address wallet, uint256 amount) external view returns (uint256 eth, uint256 coinsTaken) {
         Coin storage c = coins[token];
-        if (stateOf(token) != 1 || amount == 0 || amount > c.sold) return 0;
-        uint256 gross = (V + c.raised) - _ceilDiv(K, T0 - c.sold + amount);
-        if (gross > c.raised) gross = c.raised;
-        return gross - gross * FEE_BPS / 10_000;
+        uint256 mineIn = net[token][wallet];
+        if (stateOf(token) != 1 || amount == 0 || amount > c.sold || mineIn == 0) return (0, 0);
+        (eth, coinsTaken) = _sale(c, mineIn, amount);
+        eth -= eth * FEE_BPS / 10_000;
     }
 
     function price(address token) external view returns (uint256) {
@@ -423,10 +472,18 @@ contract Caelum is IUnlockCallback {
         require(block.timestamp < c.deadline, "Caelum: time is up");
     }
 
-    function _setNet(address token, Coin storage c, address w, int256 n) internal {
-        int256 o = net[token][w];
-        c.positive = c.positive - (o > 0 ? uint256(o) : 0) + (n > 0 ? uint256(n) : 0);
-        net[token][w] = n;
+    /// ETH the curve pays for `amount` coins, limited to `limit`. At the limit fewer coins are taken.
+    function _sale(Coin storage c, uint256 limit, uint256 amount) internal view returns (uint256 gross, uint256 taken) {
+        uint256 x = V + c.raised;
+        uint256 y = T0 - c.sold;
+        taken = amount;
+        gross = x - _ceilDiv(K, y + amount);
+        if (gross > limit) {
+            uint256 most = K / (x - limit) - y; // rounded down, so the price is never above the curve
+            if (most < taken) taken = most;
+            gross = x - _ceilDiv(K, y + taken);
+            if (gross > limit) gross = limit;
+        }
     }
 
     function _fee(Coin storage c, uint256 fee) internal {
