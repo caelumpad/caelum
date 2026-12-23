@@ -1,4 +1,4 @@
-// Caelum owner panel: post the CA on caelumpad.xyz, buy back and burn on the Pons v3 pool (paid in ETH, sized in dollars),
+// Caelum owner panel: post the CA on caelumpad.xyz, buy back and burn on the coin's Pons v2 curve, v2 pool or v3 pool (paid in ETH, sized in dollars),
 // and burn the whole dev bag. The server never holds a key: it builds each transaction, the owner's wallet signs and sends
 // it, and the server reads the receipt so only what really reached 0x…dEaD is recorded.
 // Sign-in: the owner wallet signs a one-time message (free). OWNER_WALLETS (comma list) is the allowlist; when empty, the
@@ -7,6 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { ethers } from 'ethers';
+import { padSteps, ART } from './pad.mjs';
+import { proofPages } from './proof.mjs';
+import { market } from './market.mjs';
 // Pons v3 factory, Uniswap v4 PoolManager and the Pons Universal Router on Robinhood Chain (same route as the live MISTKEEP panel)
 const FACTORY = '0x134216dE473810945cD63d6c874e7a5c42E64ced';
 const POOL_MANAGER = '0x8366a39CC670B4001A1121B8F6A443A643e40951';
@@ -122,6 +125,30 @@ export async function launchOf(token) {
   const key = { currency0: ethers.ZeroAddress, currency1: ethers.getAddress(token), fee: Number(l.poolFee), tickSpacing: Number(l.tickSpacing), hooks: hook };
   return { pairToken: l.pairToken, deployer: l.deployer, key, poolId: poolIdOf(key) };
 }
+// Pons v2 (what LOCKEY launches): a bonding curve first, then a Uniswap v4 pool behind the v2 hook.
+const V2_FACTORY = '0x7eD598BcEf8bd9Edd8C97A195C6d13f40801EC7e', V2_HOOK = '0xE5e702641Ea86F4ae6cC3cDaeD2B886f976Be044';
+// The v2 record has the same layout as v3's (checked against raw records on chain).
+const CURVE = new ethers.Interface(['function buy(uint256 quoteIn, uint256 minTokensOut, address recipient) payable returns (uint256)', 'function feeBps() view returns (uint256)', 'function creatorTaxBps() view returns (uint256)', 'function currentSnipeTaxBps(address recipient) view returns (uint256)', 'function graduated() view returns (bool)']);
+/** Where the token trades right now: the v3 pool, the v2 curve, or the v2 pool. Null when Pons did not launch it. */
+export async function venueOf(token) {
+  const v3 = await launchOf(token); if (v3) return { version: 3, place: 'pool', name: 'Pons v3 pool', ...v3 };
+  const l = await new ethers.Contract(V2_FACTORY, FACTORY_ABI, provider).getLaunchedToken(token).catch((e) => { if (e.code === 'CALL_EXCEPTION') return null; throw e; });
+  if (!l?.exists) return null;
+  const key = { currency0: ethers.ZeroAddress, currency1: ethers.getAddress(token), fee: Number(l.poolFee), tickSpacing: Number(l.tickSpacing), hooks: V2_HOOK }, base = { version: 2, pairToken: l.pairToken, deployer: l.deployer, curve: l.curve, key, poolId: poolIdOf(key) };
+  const phase = Number(l.phase);
+  return phase === 0 ? { ...base, place: 'curve', name: 'Pons v2 curve' } : phase === 2 ? { ...base, place: 'pool', name: 'Pons v2 pool' } : { ...base, place: 'waiting', name: 'Pons v2' };
+}
+/** The buy for that place, always with 0x…dEaD as the receiver of the tokens. */
+const buyTx = (v, value, min) => v.place === 'curve' ? { to: v.curve, data: CURVE.encodeFunctionData('buy', [value, min, DEAD]) } : { to: ROUTER, data: buyToDead(v.key, value, min) };
+async function feesOf(v) {
+  if (v.place === 'curve') { const c = new ethers.Contract(v.curve, CURVE, provider), [a, b, s] = await Promise.all([c.feeBps(), c.creatorTaxBps(), c.currentSnipeTaxBps(DEAD).catch(() => 0n)]); return a + b + s; }
+  if (v.version === 2) {                                                          // the v2 hook keeps one more address, so the numbers sit one place later
+    const w = (await provider.call({ to: v.key.hooks, data: new ethers.Interface(HOOK_ABI).encodeFunctionData('launches', [v.poolId]) })).slice(2).match(/.{64}/g), fee = BigInt('0x' + w[7]) + BigInt('0x' + w[10]);
+    return fee <= BPS ? fee : null;
+  }
+  const hook = new ethers.Contract(v.key.hooks, HOOK_ABI, provider), [i, s] = await Promise.all([hook.launches(v.poolId), hook.currentSnipeTaxBps(v.poolId, true).catch(() => 0n)]);
+  return BigInt(i.hookFeeBps) + BigInt(i.creatorTaxBps) + BigInt(s);
+}
 /** Universal Router V4_SWAP: SWAP_EXACT_IN_SINGLE, SETTLE_ALL (pay ETH), TAKE (every token bought goes straight to 0x…dEaD). */
 function buyToDead(key, amountIn, min) {
   const k = [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks];
@@ -151,15 +178,15 @@ export async function saveToken({ ca }) {
     if (code === '0x') throw new Error('There is no contract at that address on Robinhood Chain. Check the CA.');
     const sym = await again(() => tok.symbol(), 3).catch(() => '');
     if (sym && sym.replace(/^\$/, '').toUpperCase() !== SYMBOL) warns.push(`This token's ticker is "${sym}", not ${SYMBOL}.`);
-    const l = await Promise.race([again(() => launchOf(addr), 3).catch(() => null), new Promise((r) => setTimeout(() => r(undefined), 20_000))]);
+    const l = await Promise.race([again(() => venueOf(addr), 3).catch(() => null), new Promise((r) => setTimeout(() => r(undefined), 20_000))]);
     if (l === undefined) warns.push('The chain was slow, so the Pons launch was not checked yet; it is looked up again on the first buyback.');
-    else if (!l) warns.push('The Pons v3 factory has no launch for this address, so Buy back and burn will not work for it.');
+    else if (!l) warns.push('Pons has no launch for this address, neither v2 nor v3, so Buy back and burn will not work for it.');
     else if (l.pairToken !== ethers.ZeroAddress) warns.push('This launch is not paired with ETH, so Buy back and burn will not work for it.');
-    out.ca = addr; out.pool = l ? { poolId: l.poolId, hooks: l.key.hooks } : null;
+    out.ca = addr; out.pool = l ? { poolId: l.poolId, hooks: l.key.hooks, venue: l.name } : null;
   }
   applyCaToSite(out.ca);
   write('token.json', out);
-  log('info', `CA set: ${out.ca || '(none)'}${out.pool ? ' · Pons pool ' + short(out.pool.poolId) : ''}`);
+  log('info', `CA set: ${out.ca || '(none)'}${out.pool ? ' · ' + (out.pool.venue || 'Pons v3 pool') : ''}`);
   return { config: out, warn: warns.length ? 'Posted. ' + warns.join(' ') : null };
 }
 
@@ -179,23 +206,22 @@ export async function ownerBuyQuote(usdRaw, wallet) {
   if (!isAddr(wallet)) throw new Error('Connect the owner wallet first.');
   const usd = usdIn(usdRaw); if (usd > MAX_USD) throw new Error(`At most $${MAX_USD} per buy and burn.`);
   const token = ethers.getAddress(cfg.ca), from = ethers.getAddress(wallet);
-  const l = await again(() => launchOf(token));
-  if (!l) throw new Error('The Pons v3 factory has no launch for this CA.');
-  if (l.pairToken !== ethers.ZeroAddress) throw new Error('Only launches paired with native ETH are supported.');
-  const hook = new ethers.Contract(l.key.hooks, HOOK_ABI, provider);
-  const [info, snipe] = await Promise.all([again(() => hook.launches(l.poolId)), again(() => hook.currentSnipeTaxBps(l.poolId, true)).catch(() => 0n)]);
-  const feeBps = BigInt(info.hookFeeBps) + BigInt(info.creatorTaxBps) + BigInt(snipe);
+  const v = await again(() => venueOf(token));
+  if (!v) throw new Error('Pons has no launch for this CA, neither v2 nor v3.');
+  if (v.pairToken !== ethers.ZeroAddress) throw new Error('Only launches paired with native ETH are supported.');
+  if (v.place === 'waiting') throw new Error('The curve is full and Pons is moving this coin to its pool. Try again once the pool is open.');
+  const feeBps = await again(() => feesOf(v)).catch(() => null);
   const price = await ethUsd(), value = ethers.parseEther((usd / price).toFixed(18));
-  const sim = await simulate(from, ROUTER, buyToDead(l.key, value, 0n), value, token);
+  const dry = buyTx(v, value, 0n), sim = await simulate(from, dry.to, dry.data, value, token);
   if (!sim) throw new Error('The dry run is not available right now, so nothing was prepared. Try again in a minute.');
   if (!sim.ok) throw new Error('The buy would fail right now' + (sim.error ? ': ' + sim.error : '.') + ' Try a smaller amount.');
   if (!sim.toDead) throw new Error('The dry run sent no tokens to 0x…dEaD, so nothing would burn.');
   const min = (sim.toDead * (BPS - SLIPPAGE_BPS)) / BPS;
   const gas = (sim.gas * 13n) / 10n + 30_000n;
   return {
-    usd, ethUsd: price, eth: ethers.formatEther(value), tokens: ethers.formatUnits(sim.toDead, 18), symbol: SYMBOL, slippagePct: Number(SLIPPAGE_BPS) / 100, feePct: Number(feeBps) / 100,
-    route: `ETH → ${SYMBOL} (Pons v3 pool) → 0x…dEaD`, checked: true,
-    tx: { to: ROUTER, value: hex(value), data: buyToDead(l.key, value, min), gas: hex(gas) },
+    usd, ethUsd: price, eth: ethers.formatEther(value), tokens: ethers.formatUnits(sim.toDead, 18), symbol: SYMBOL, slippagePct: Number(SLIPPAGE_BPS) / 100, feePct: feeBps == null ? null : Number(feeBps) / 100, venue: v.name,
+    route: `ETH → ${SYMBOL} (${v.name}) → 0x…dEaD`, checked: true,
+    tx: { ...buyTx(v, value, min), value: hex(value), gas: hex(gas) },
   };
 }
 /** The dev burn: every token the owner's wallet holds, sent to 0x…dEaD with one transfer. */
@@ -204,7 +230,7 @@ export async function ownerDevBurnTx(wallet) {
   if (!isAddr(wallet)) throw new Error('Connect the owner wallet first.');
   const token = ethers.getAddress(cfg.ca), from = ethers.getAddress(wallet);
   const bal = await again(() => new ethers.Contract(token, ERC20, provider).balanceOf(from));
-  if (!bal) throw new Error(`This wallet holds 0 ${SYMBOL}. On Pons the creator only holds tokens after a dev buy (and this launch's dev buy is already burned). There is nothing to burn here; use Buy back and burn instead.`);
+  if (!bal) throw new Error(`This wallet holds 0 ${SYMBOL}. On Pons the creator only holds tokens after a dev buy at launch. If the dev buy went to another wallet, connect that one. Otherwise use Buy back and burn.`);
   const data = new ethers.Interface(ERC20).encodeFunctionData('transfer', [DEAD, bal]);
   let gas; try { gas = hex(((await provider.estimateGas({ from, to: token, data })) * 13n) / 10n); } catch { /* wallet estimates */ }
   return { symbol: SYMBOL, amount: ethers.formatUnits(bal, 18), tx: { to: token, value: '0x0', data, ...(gas ? { gas } : {}) } };
@@ -229,6 +255,14 @@ export async function ownerRecord(hashRaw) {
   return e;
 }
 
+// ---------------------------------------------------------------- the launchpad contracts and the proof page
+export const pad = padSteps({ provider, read, write, log, again, isOwner: (a) => ownerWallets().includes(lc(a)) });
+let usdCache = { at: 0, v: null };
+// Never makes a visitor wait: answers with the last known price and refreshes it in the background.
+const usd = async () => { if (Date.now() - usdCache.at > 60_000) { usdCache.at = Date.now(); ethUsd().then((v) => { usdCache.v = v; }, () => {}); } return usdCache.v; };
+export const shop = market({ provider, pad, read, write, again, dir: DIR, ethUsd: usd });
+export const proof = proofPages({ pad: { steps: pad, source: ART.input.sources['src/Caelum.sol'].content }, publicView: () => publicView(), template: new URL('proof.html', import.meta.url) });
+
 // ---------------------------------------------------------------- views
 const totalsFor = (ca) => {
   const done = doneFor(ca), buys = done.filter((h) => h.kind === 'buyback'), dev = done.filter((h) => h.kind === 'devburn');
@@ -245,8 +279,9 @@ export function publicView() {
 export async function status() {
   const cfg = tokenConfig();
   return {
-    config: { ca: cfg.ca, symbol: SYMBOL, pool: cfg.pool ? { poolId: cfg.pool.poolId, hooks: cfg.pool.hooks } : null },
+    config: { ca: cfg.ca, symbol: SYMBOL, pool: cfg.pool ? { poolId: cfg.pool.poolId, hooks: cfg.pool.hooks, venue: cfg.pool.venue } : null },
     explorer: EXPLORER, maxUsd: MAX_USD, owner: ownerWallets()[0] || null, ethUsd: await ethUsd().catch(() => null),
+    pad: await pad.live().catch(() => ({ ...pad.state(), chainBusy: true })), hidden: shop.hidden(),
     totals: totalsFor(cfg.ca), logs: logs.slice(0, 40), history: history().filter((h) => sameCa(h.ca, cfg.ca)).slice(0, 30),
   };
 }
