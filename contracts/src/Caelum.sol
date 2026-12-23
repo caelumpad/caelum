@@ -289,16 +289,22 @@ contract Caelum is IUnlockCallback {
         if (full) {
             c.state = State.Laurel;
             emit Laurel(token);
-            // Open the pool in the same transaction. If that ever fails, anyone can call graduate later.
-            try this.graduate(token) {} catch {}
+            // The pool opens in this same transaction or the buy does not happen at all, so a coin is never left
+            // holding its laurel without a pool. If a pool could not be opened, the coin lands and refunds instead.
+            _graduate(token);
         }
         if (msg.value > used) _send(msg.sender, msg.value - used);
     }
 
     // ---------------------------------------------------------------- the two endings
 
-    /// @notice Opens the coin's pool once it holds the laurel. Anyone may call it.
+    /// @notice Opens the pool of a coin that holds the laurel. The buy that reaches the laurel already does this,
+    /// so no coin waits in that state; the function stays for tools that expect it.
     function graduate(address token) external {
+        _graduate(token);
+    }
+
+    function _graduate(address token) internal {
         Coin storage c = coins[token];
         require(c.state == State.Laurel, "Caelum: not at the laurel");
         c.state = State.Pool;
