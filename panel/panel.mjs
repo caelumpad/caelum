@@ -28,7 +28,7 @@ const DIR = process.env.PANEL_DIR || '/var/lib/caelum-panel';
 const SITE = process.env.SITE_DIR || '/var/www/caelum';
 fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
 const read = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8')); } catch { return d; } };
-const write = (f, v) => { const p = path.join(DIR, f), tmp = `${p}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(v, null, 1), { mode: 0o600 }); fs.renameSync(tmp, p); };
+const write = (f, v, tight) => { const p = path.join(DIR, f), tmp = `${p}.${process.pid}.tmp`; fs.writeFileSync(tmp, tight ? JSON.stringify(v) : JSON.stringify(v, null, 1), { mode: 0o600 }); fs.renameSync(tmp, p); };
 
 const SYMBOL = String(process.env.TICKER || 'CAELUM').replace(/^\$/, '').toUpperCase();
 const RPC = process.env.PANEL_RPC || 'https://rpc.mainnet.chain.robinhood.com';
@@ -58,7 +58,10 @@ async function again(fn, tries = 5) {
 export const ownerWallets = () => {
   const env = (process.env.OWNER_WALLETS || '').split(',').map((x) => x.trim().toLowerCase()).filter(isAddr);
   if (env.length) return env;
-  const o = read('owner.json', null); return o && isAddr(o.wallet) ? [lc(o.wallet)] : [];
+  const o = read('owner.json', null); if (o && isAddr(o.wallet)) return [lc(o.wallet)];
+  // The panel was claimed but its record cannot be read: stay closed. Without this, the next visitor could claim it again.
+  if (fs.existsSync(path.join(DIR, 'owner.json'))) throw new Error('The owner record cannot be read. The panel stays closed until it is repaired on the server.');
+  return [];
 };
 export const claimOpen = () => ownerWallets().length === 0;
 const nonces = new Map(), SESSION_MS = 12 * 3600_000;
@@ -159,7 +162,7 @@ function buyToDead(key, amountIn, min) {
 
 // ---------------------------------------------------------------- the CA on caelumpad.xyz
 export const tokenConfig = () => ({ ca: '', symbol: SYMBOL, pool: null, ...read('token.json', {}) });
-function siteWrite(f, s) { const p = path.join(SITE, f), tmp = `${p}.panel.tmp`; fs.writeFileSync(tmp, s); fs.chmodSync(tmp, 0o644); fs.renameSync(tmp, p); }
+function siteWrite(f, s) { fs.writeFileSync(path.join(SITE, f), s); }                 // in place: the panel may write this one file and nothing else on the site
 const buyLink = (ca) => 'https://ponsfamily.com/launchpad/' + ca;
 /** Puts the CA (or nothing) into config.js; links.js then shows the CA and the Buy buttons on every page. */
 function applyCaToSite(ca) {

@@ -31,10 +31,13 @@ export function market({ provider, pad, read, write, again, dir, ethUsd = async 
   const call = async (to, iface, fn, args, from) => { const r = await again(() => provider.send('eth_call', [{ to, data: iface.encodeFunctionData(fn, args), ...(from ? { from } : {}) }, 'latest'])); const d = iface.decodeFunctionResult(fn, r); return d.length === 1 ? d[0] : d; };
   // Control, invisible and direction-changing characters are dropped: they are used to fake names.
   const clean = (t) => String(t || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim() || '?';
-  const info = (t) => { try { const j = JSON.parse(t); return { desc: j.d ? clean(j.d).slice(0, 280) : '', link: /^https:\/\/[^\s"'<>]{3,195}$/.test(j.l || '') ? j.l : '', img: /^[0-9a-f]{64}$/.test(j.i || '') ? j.i : '' }; } catch { return { desc: '', link: '', img: '' }; } };
+  const info = (t) => { try { const j = JSON.parse(t); const str = (v) => typeof v === 'string' ? v : ''; return { desc: str(j.d) ? clean(j.d).slice(0, 280) : '', link: /^https:\/\/[^\s"'<>]{3,195}$/.test(str(j.l)) ? j.l : '', img: /^[0-9a-f]{64}$/.test(str(j.i)) ? j.i : '' }; } catch { return { desc: '', link: '', img: '' }; } };
 
   // ------------------------------------------------------------------ events
-  function apply(s, l, t) {
+  // A log that cannot be read (a name that is not valid text, for one) is skipped. It must never stop the reader:
+  // every coin after it would freeze.
+  function apply(s, l, t) { try { apply0(s, l, t); } catch { /* skipped */ } }
+  function apply0(s, l, t) {
     let e; try { e = PAD.parseLog(l); } catch { return; } if (!e) return;
     const a = e.args, id = lc(a.token);
     if (e.name === 'Launched') { s.coins[id] = { token: a.token, creator: a.creator, name: clean(a.name), symbol: clean(a.symbol), ...info(a.info), deadline: Number(a.deadline), born: t, raised: '0', sold: '0', laurel: false, pool: false, n: 0, vol: '0', trades: [], landed: '0' }; return; }
@@ -67,7 +70,7 @@ export function market({ provider, pad, read, write, again, dir, ethUsd = async 
         for (const l of logs) apply(S, l, times[l.blockNumber]);                    // nothing waits in here, so a page is applied whole
         S.block = to; moved ||= logs.length > 0;
       }
-      if (moved) trim(S); if (now() - savedAt > 15_000) { savedAt = now(); write('market.json', S); } seenAt = now(); return S;
+      if (moved) trim(S); if (now() - savedAt > 30_000) { savedAt = now(); write('market.json', S, true); } seenAt = now(); return S;
     })().finally(() => { busy = null; });
   }
 
@@ -99,11 +102,13 @@ export function market({ provider, pad, read, write, again, dir, ethUsd = async 
     return { eth: L / sp, coins: L * sp, price: 1 / (sp * sp) };                   // ETH is currency0
   }
   let mgr = ''; const managerOf = async () => mgr ||= await call(pad.state().address, PAD, 'manager', []).catch(() => POOL_MANAGER);
+  const walls = new Map();
+  function mine(k, f) { const h = walls.get(k); if (h && now() - h.at < 3000) return h.v; if (walls.size > 2000) walls.clear(); const v = f(); walls.set(k, { at: now(), v }); v.catch(() => walls.delete(k)); return v; }
   async function coin(token, wallet) {
     const c = await get(token), a = pad.state().address, out = { ...card(c), hidden: hidden().includes(lc(c.token)), refunded: ethers.formatEther(c.landed), recent: c.trades.map((x) => ({ t: x.t, wallet: x.w, buy: x.b, eth: ethers.formatEther(x.e), coins: ethers.formatEther(x.c), raised: x.r == null ? null : ethers.formatEther(x.r), hash: x.h })), ethUsd: await ethUsd().catch(() => null) };
     if (out.state === 'pool') { const p = await pool(c.token); out.cap = p.price * 1e9; out.poolEth = p.eth; }
     if (isAddr(wallet)) {
-      const [bal, net, back, owed, eth] = await Promise.all([call(c.token, ERC, 'balanceOf', [wallet]), call(a, PAD, 'net', [c.token, wallet]), call(a, PAD, 'refundable', [c.token, wallet]), call(a, PAD, 'owed', [wallet]), again(() => provider.send('eth_getBalance', [wallet, 'latest']))]);
+      const [bal, net, back, owed, eth] = await mine(lc(c.token) + lc(wallet), () => Promise.all([call(c.token, ERC, 'balanceOf', [wallet]), call(a, PAD, 'net', [c.token, wallet]), call(a, PAD, 'refundable', [c.token, wallet]), call(a, PAD, 'owed', [wallet]), again(() => provider.send('eth_getBalance', [wallet, 'latest']))]));
       out.me = { coins: ethers.formatEther(bal), in: ethers.formatEther(net), refund: ethers.formatEther(back), owed: ethers.formatEther(owed), eth: ethers.formatEther(eth), creator: lc(wallet) === lc(c.creator) };
     }
     return out;
@@ -166,29 +171,35 @@ export function market({ provider, pad, read, write, again, dir, ethUsd = async 
     const q = await quote({ token: c.token, side: b.action, value: b.value, wallet: me }); if (Number(ethers.formatEther(out)) < +q.get * .9) fail('The pool gives much less than its price right now. Try a smaller amount.');
     return go('swap', [c.token, buy ? 0n : n, floor(b.min, out)], buy ? n : 0n);
   }
+  const fresh = new Set();
   async function receipt(h) {
     if (!/^0x[0-9a-f]{64}$/i.test(h || '')) fail('That is not a transaction hash.');
     const r = await provider.send('eth_getTransactionReceipt', [h]).catch(() => null); if (!r) return { done: false };
     const a = lc(pad.state().address); let token = null;
     // Only a transaction of this launchpad makes the next answer fresh, so a stranger's hash cannot switch the short caches off.
-    if (a && (lc(r.to) === a || (r.logs || []).some((l) => lc(l.address) === a))) { seenAt = homeAt = 0; pools.clear(); }
+    if (a && !fresh.has(lc(h)) && (lc(r.to) === a || (r.logs || []).some((l) => lc(l.address) === a))) { if (fresh.size > 500) fresh.clear(); fresh.add(lc(h)); seenAt = homeAt = 0; pools.clear(); walls.clear(); }
     for (const l of r.logs || []) if (lc(l.address) === a) try { const e = PAD.parseLog(l); if (e?.name === 'Launched') token = e.args.token; } catch { /* not ours */ }
     return { done: true, ok: r.status === '0x1', token };
   }
 
   // ------------------------------------------------------------------ pictures: small WebP or JPEG, named by their SHA-256
   const kind = (b) => b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' ? 'image/webp' : b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : '';
+  let tidyAt = 0, count = -1;
+  /** How many pictures are stored, after dropping the ones no coin uses: old ones first, and when the store is nearly full
+   *  also younger ones, but never one from the last three minutes, which may belong to a launch being signed right now. */
   function tidy() {
-    const files = fs.readdirSync(pics); if (files.length < 200) return files.length;
-    const used = new Set(Object.values(S?.coins || {}).map((c) => c.img)), old = files.length > MAX_FILES * .8 ? 3600e3 : 86400e3; let n = files.length;
-    if (S) for (const f of files) if (!used.has(f) && now() - fs.statSync(path.join(pics, f)).mtimeMs > old) { fs.unlinkSync(path.join(pics, f)); n--; }
-    return n;
+    if (count >= 0 && count < MAX_FILES * .8 && now() - tidyAt < 60_000) return count;
+    const files = fs.readdirSync(pics); tidyAt = now(); count = files.length; if (count < 200 || !S) return count;
+    const used = new Set(Object.values(S.coins).map((c) => c.img)), keep = count > MAX_FILES * .8 ? 3600e3 : 86400e3;
+    const loose = files.filter((f) => !used.has(f)).map((f) => ({ f, age: now() - fs.statSync(path.join(pics, f)).mtimeMs })).sort((a, b) => b.age - a.age);
+    for (const x of loose) { if (x.age < 180e3 || (x.age < keep && count < MAX_FILES * .9)) break; fs.unlinkSync(path.join(pics, x.f)); count--; }
+    return count;
   }
   async function savePic(b) {
     if (!(await opened())) fail('Launching is not open yet.'); if (!b.length || b.length > MAX_IMG) fail('The picture is too large.', 413); if (!kind(b)) fail('Use a WebP or JPEG picture.');
-    const h = crypto.createHash('sha256').update(b).digest('hex'), f = path.join(pics, h); if (!fs.existsSync(f)) { if (tidy() >= MAX_FILES) fail('Too many pictures were uploaded today. Try again later.', 503); fs.writeFileSync(f, b, { mode: 0o600 }); } return { img: h };
+    const h = crypto.createHash('sha256').update(b).digest('hex'), f = path.join(pics, h); if (!fs.existsSync(f)) { if (tidy() >= MAX_FILES) fail('Too many pictures were uploaded today. Try again later.', 503); fs.writeFileSync(f, b, { mode: 0o600 }); count++; } return { img: h };
   }
-  function pic(h) { if (!/^[0-9a-f]{64}$/.test(h)) return null; if (Object.values(S?.coins || {}).some((c) => c.img === h && hidden().includes(lc(c.token)))) return null; try { const b = fs.readFileSync(path.join(pics, h)); return { b, type: kind(b) }; } catch { return null; } }
+  function pic(h) { if (!/^[0-9a-f]{64}$/.test(h)) return null; if (hidden().some((t) => S?.coins[t]?.img === h)) return null; try { const b = fs.readFileSync(path.join(pics, h)); return { b, type: kind(b) }; } catch { return null; } }
   /** Owner: take a coin off the lists and drop its picture and text. Holders can still trade it on its own page. */
   async function hide(token, on) { const c = await get(token), l = hidden().filter((x) => x !== lc(c.token)); if (on) l.push(lc(c.token)); write('hidden.json', l); homeAt = 0; return { hidden: l }; }
   return { home, coin, quote, tx, receipt, savePic, pic, hide, hidden, sync, MAX_IMG };

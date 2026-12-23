@@ -14,7 +14,7 @@ if (!/^\/owner-[a-f0-9]{16,}$/.test(OWNER_PATH)) { console.error('Set OWNER_PATH
 let P; const panel = async () => (P ||= await import('./panel.mjs'));
 
 const hits = new Map();
-const limited = (k, max) => { const now = Date.now(), v = hits.get(k) || { n: 0, t: now }; if (now - v.t > 60_000) { v.n = 0; v.t = now; } v.n++; hits.set(k, v); if (hits.size > 5000) hits.clear(); return v.n > max; };
+const limited = (k, max) => { const now = Date.now(), v = hits.get(k) || { n: 0, t: now }; if (now - v.t > 60_000) { v.n = 0; v.t = now; } v.n++; hits.set(k, v); if (hits.size > 5000) { for (const [x, y] of hits) if (now - y.t > 60_000) hits.delete(x); if (hits.size > 50_000) hits.clear(); } return v.n > max; };
 const miss = new Map();
 const blocked = (ip) => { const v = miss.get(ip); return v && v.n >= 10 && Date.now() - v.t < 600_000; };
 const missed = (ip) => { const v = miss.get(ip) || { n: 0, t: Date.now() }; if (Date.now() - v.t > 600_000) { v.n = 0; v.t = Date.now(); } v.n++; if (miss.size > 5000) for (const [k, x] of miss) if (Date.now() - x.t > 600_000) miss.delete(k); miss.set(ip, v); };
