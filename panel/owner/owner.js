@@ -14,7 +14,7 @@
   let pendingBuy = null, pendingDev = null, busy = false;
 
   function msg(el, text, kind = '') { const m = $(el); if (!text) { m.hidden = true; return; } m.className = 'msg' + (kind ? ' ' + kind : ''); m.innerHTML = text; m.hidden = false; }
-  const txLink = (h) => `<a href="${EXPLORER}/tx/${h}" target="_blank" rel="noopener">${short(h)}</a>`;
+  const txLink = (h) => !/^0x[0-9a-fA-F]{64}$/.test(h) ? '' : `<a href="${EXPLORER}/tx/${h}" target="_blank" rel="noopener">${short(h)}</a>`;
 
   async function api(path, body) {
     const r = await fetch('/api/panel/' + path, { method: body ? 'POST' : 'GET', headers: Object.assign({ 'content-type': 'application/json', 'x-panel-path': location.pathname.replace(/\/+$/, '') }, KEY ? { 'x-panel-key': KEY } : {}), body: body ? JSON.stringify(body) : undefined });
