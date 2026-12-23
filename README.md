@@ -16,9 +16,9 @@ Live site: https://caelumpad.xyz · X: https://x.com/caelumpad
 | Part | State |
 |---|---|
 | Site and rehearsal (`site/`) | Live. The rehearsal runs the contract's rules in the browser, with no wallet and no real money. |
-| Launching and trading (`site/coins.html`, `site/coin.html`, `panel/market.mjs`) | Built and tested from launch to pool with a test wallet on a local chain. It stays closed until the contract's pool guard is set, and has not handled real ETH yet. |
+| Launching and trading (`site/coins.html`, `site/coin.html`, `panel/market.mjs`) | Built and tested from launch to pool with a test wallet on a local chain. The contract is deployed, launching is still closed, and it has not handled real ETH yet. |
 | Owner panel (`panel/`) | Live. Posts the $CAELUM contract address to the site, buys back $CAELUM with ETH and sends it to `0x…dEaD`, and burns the dev wallet. |
-| Launchpad contracts (`contracts/`) | Written and tested against the real Uniswap v4 PoolManager on a local chain (95 checks), and simulated on Robinhood Chain's current state. Not deployed yet and not audited. Real launches open after an outside review. |
+| Launchpad contracts (`contracts/`) | Written and tested against the real Uniswap v4 PoolManager on a local chain (95 checks), and simulated on Robinhood Chain's current state. Deployed on Robinhood Chain at [`0xba4ffA9A2452a5CF35D64CAC2011796f77Dbe4D3`](https://robinhoodchain.blockscout.com/address/0xba4ffA9A2452a5CF35D64CAC2011796f77Dbe4D3), source verified on [Sourcify](https://sourcify.dev/server/v2/contract/4663/0xba4ffA9A2452a5CF35D64CAC2011796f77Dbe4D3) (exact match). Launching is closed and the contract holds no ETH. Not audited: real launches open after an outside review. |
 | $CAELUM | Not launched. |
 
 The current state of every claim, checked against the chain: https://caelumpad.xyz/proof
