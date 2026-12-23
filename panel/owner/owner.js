@@ -17,7 +17,7 @@
   const txLink = (h) => `<a href="${EXPLORER}/tx/${h}" target="_blank" rel="noopener">${short(h)}</a>`;
 
   async function api(path, body) {
-    const r = await fetch('/api/panel/' + path, { method: body ? 'POST' : 'GET', headers: Object.assign({ 'content-type': 'application/json' }, KEY ? { 'x-panel-key': KEY } : {}), body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch('/api/panel/' + path, { method: body ? 'POST' : 'GET', headers: Object.assign({ 'content-type': 'application/json', 'x-panel-path': location.pathname.replace(/\/+$/, '') }, KEY ? { 'x-panel-key': KEY } : {}), body: body ? JSON.stringify(body) : undefined });
     let j = {}; try { j = await r.json(); } catch { /* empty */ }
     if (r.status === 401 && KEY) { signOut('Your session ended. Connect the wallet again.'); throw new Error('Your session ended. Connect the wallet again.'); }
     if (!r.ok) throw new Error(j.error || `Request failed (${r.status}).`);
@@ -76,7 +76,7 @@
       const ca = s.config && s.config.ca;
       $('sCa').innerHTML = ca ? `<a class="ca" href="${EXPLORER}/token/${ca}" target="_blank" rel="noopener">${short(ca)}</a>` : 'not set';
       if (document.activeElement !== $('ca')) $('ca').value = ca || '';
-      $('caState').textContent = ca ? (s.config.pool ? 'Live on Pons v3 · ETH pair' : 'Pons launch not confirmed yet') : 'Not posted yet';
+      $('caState').textContent = ca ? (s.config.pool ? 'Live on the ' + (s.config.pool.venue || 'Pons v3 pool') : 'Pons launch not confirmed yet') : 'Not posted yet';
       const burns = s.history || [], bought = burns.some((x) => x.kind === 'buyback'), dev = burns.some((x) => x.kind === 'devburn');
       const st = [!!ca, bought, dev]; ['st1', 'st2', 'st3'].forEach((id, i) => { const e = $(id); e.className = st[i] ? 'done' : (st.indexOf(false) === i ? 'now' : ''); e.textContent = (st[i] ? '✓ ' : '') + ['1 · Post the CA', '2 · Buy back and burn', '3 · Dev burn all supply'][i]; });
       document.querySelectorAll('#chips button').forEach((b) => { b.disabled = !ca; });
@@ -85,6 +85,7 @@
       $('sEth').textContent = s.ethUsd ? '$' + Number(s.ethUsd).toFixed(2) : '—';
       $('maxUsd').textContent = `(up to $${s.maxUsd} per burn)`;
       $('buyBtn').disabled = !pendingBuy; $('quoteBtn').disabled = !ca; $('devCheck').disabled = !ca;
+      showPad(s.pad || {});
       const h = s.history || [];
       $('hist').innerHTML = h.length ? `<table><thead><tr><th>When</th><th>Type</th><th>Burned</th><th>Paid</th><th>Transaction</th></tr></thead><tbody>${h.map((x) => `<tr><td>${esc(new Date(x.t).toLocaleString())}</td><td>${x.kind === 'buyback' ? 'Buy back and burn' : 'Dev burn'}</td><td class="m">${num(x.burned)} ${esc(SYM)}</td><td class="m">${x.kind === 'buyback' ? num(x.spentEth, 6) + ' ETH' + (x.usd ? ' · $' + num(x.usd) : '') : '—'}</td><td class="m">${txLink(esc(x.burnTx))}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No burns yet for this CA.</div>';
       $('log').innerHTML = (s.logs || []).map((l) => `<div>${esc(new Date(l.t).toLocaleString())} · ${esc(l.text)}</div>`).join('') || '<div>Nothing yet.</div>';
@@ -114,7 +115,7 @@
     try {
       const q = await api('owner-quote', { usd: $('usd').value, wallet: WALLET });
       pendingBuy = q;
-      $('quote').innerHTML = `<div><span>You pay</span><b>${num(q.eth, 6)} ETH ($${num(q.usd)})</b></div><div><span>ETH price on Robinhood Chain</span><b>$${Number(q.ethUsd).toFixed(2)}</b></div><div><span>Burned (about)</span><b>${num(q.tokens)} ${esc(q.symbol)}</b></div><div><span>Route</span><b>${esc(q.route)}</b></div><div><span>Pons fee + creator tax</span><b>${num(q.feePct)}%</b></div><div><span>Max slippage</span><b>${num(q.slippagePct)}%</b></div><div><span>Dry run</span><b>${q.checked ? 'passed' : 'not available, the wallet will estimate'}</b></div>`;
+      $('quote').innerHTML = `<div><span>You pay</span><b>${num(q.eth, 6)} ETH ($${num(q.usd)})</b></div><div><span>ETH price on Robinhood Chain</span><b>$${Number(q.ethUsd).toFixed(2)}</b></div><div><span>Burned (about)</span><b>${num(q.tokens)} ${esc(q.symbol)}</b></div><div><span>Route</span><b>${esc(q.route)}</b></div><div><span>Pons fee + creator tax</span><b>${q.feePct == null ? 'could not be read, already counted above' : num(q.feePct) + '%'}</b></div><div><span>Max slippage</span><b>${num(q.slippagePct)}%</b></div><div><span>Dry run</span><b>${q.checked ? 'passed' : 'not available, the wallet will estimate'}</b></div>`;
       $('quote').hidden = false; $('buyBtn').disabled = false; msg('buyMsg', '');
     } catch (e) { msg('buyMsg', esc(e.message), 'bad'); }
   }
@@ -156,6 +157,33 @@
     } catch (e) { msg('devMsg', walletError(e), 'bad'); $('devBtn').disabled = !pendingDev; }
     finally { busy = false; }
   });
+
+  // ---------------------------------------------------------------- launchpad contract
+  function showPad(p) {
+    const link = (a) => `<a href="${EXPLORER}/address/${esc(a)}" target="_blank" rel="noopener">${short(esc(a))}</a>`;
+    $('padTag').textContent = p.chainBusy ? 'Chain is busy' : p.open ? 'Launching is open' : p.address ? 'Deployed, launching closed' : 'Not deployed';
+    $('padDeploy').hidden = !!p.address; $('padVerify').hidden = !p.address || !!p.match; $('padOpenBox').hidden = !p.address || !!p.open;
+    if (p.review && !$('padReview').value) $('padReview').value = p.review;
+    $('padQuote').hidden = !p.address; $('padHideBox').hidden = !p.open;
+    if (p.address) $('padQuote').innerHTML = `<div><span>Contract</span><b>${link(p.address)}</b></div><div><span>Fees go to</span><b>${p.treasury ? link(p.treasury) : '—'}</b></div><div><span>Source code</span><b>${p.match ? 'public, ' + esc(p.match.replace('_', ' ')) : p.verifyError ? 'not yet: ' + esc(p.verifyError) : 'publishing…'}</b></div><div><span>Coins launched</span><b>${num(p.coins || 0)}</b></div>`;
+  }
+  async function padSend(btn, ask, done, say) {
+    if (busy) return; busy = true; $(btn).disabled = true;
+    try {
+      msg('padMsg', 'Preparing the transaction…'); const q = await ask(); await onChain();
+      const acct = await activeAccount(); if (acct.toLowerCase() !== WALLET.toLowerCase()) throw new Error(`Your wallet is on ${short(acct)}, not the owner wallet ${short(WALLET)}. Switch accounts in the wallet.`);
+      msg('padMsg', say(q));
+      const hash = await eth().request({ method: 'eth_sendTransaction', params: [Object.assign({ from: WALLET }, q.tx)] });
+      msg('padMsg', `Sent ${txLink(hash)}. Waiting for it to confirm…`);
+      for (let i = 0; ; i++) { try { await api(done, { hash }); break; } catch (e) { if (!/not found yet|busy/i.test(e.message) || i > 6) throw new Error(`${e.message} Transaction: ${hash}`); await new Promise((r) => setTimeout(r, 4000)); } }
+      msg('padMsg', `Done. ${txLink(hash)}`, 'ok'); refresh();
+    } catch (e) { msg('padMsg', walletError(e), 'bad'); }
+    finally { busy = false; $(btn).disabled = false; }
+  }
+  $('padDeploy').addEventListener('click', () => padSend('padDeploy', () => api('pad-deploy', {}), 'pad-record', (q) => `Confirm in your wallet. Network cost is about ${num(q.costEth, 6)} ETH. Caelum's fees will go to ${esc(short(q.treasury))}.`));
+  $('padOpen').addEventListener('click', () => padSend('padOpen', () => api('pad-open', { review: $('padReview').value }), 'pad-record-open', () => 'Confirm in your wallet. After this anyone can launch a coin with real ETH, and it cannot be closed again.'));
+  for (const [id, on] of [['padHide', true], ['padShow', false]]) $(id).addEventListener('click', async () => { try { const r = await api('pad-hide', { token: $('padCoin').value.trim(), on }); msg('padMsg', on ? `Hidden. ${r.hidden.length} coin(s) are hidden now.` : 'That coin is on the lists again.', 'ok'); } catch (e) { msg('padMsg', esc(e.message), 'bad'); } });
+  $('padVerify').addEventListener('click', async () => { $('padVerify').disabled = true; msg('padMsg', 'Sourcify is rebuilding the contract. This can take a minute…'); try { const r = await api('pad-verify', {}); msg('padMsg', r.match ? 'The source code is public.' : esc(r.verifyError), r.match ? 'ok' : 'bad'); refresh(); } catch (e) { msg('padMsg', esc(e.message), 'bad'); } finally { $('padVerify').disabled = false; } });
 
   // ---------------------------------------------------------------- record (reads the receipt; retries while it confirms)
   async function recordHash(hash, box) {

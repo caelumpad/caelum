@@ -99,7 +99,7 @@ summary{cursor:pointer;font-size:13px;font-weight:700;letter-spacing:.1em;text-t
   <div class="grid">
     <section class="card full">
       <div class="hd"><h2><span class="num">1</span>Post the CA</h2><span class="tag" id="caState"></span></div>
-      <p class="sub">Paste the contract address from LOCKEY. Saving puts it on caelumpad.xyz right away: a CA bar with a copy button and a Buy button (ponsfamily.com/launchpad/&lt;CA&gt;) on every page. It also finds the Pons v3 pool that step 2 uses.</p>
+      <p class="sub">Paste the contract address from LOCKEY. Saving puts it on caelumpad.xyz right away: a CA bar with a copy button and a Buy button (ponsfamily.com/launchpad/&lt;CA&gt;) on every page. It also finds the Pons launch that step 2 uses. LOCKEY's v2 launches and v3 launches both work.</p>
       <form id="caForm" autocomplete="off">
         <div class="row" style="align-items:flex-end">
           <div style="flex:3;min-width:240px"><label for="ca">Contract address</label><input type="text" id="ca" placeholder="0x…" spellcheck="false"></div>
@@ -111,7 +111,7 @@ summary{cursor:pointer;font-size:13px;font-weight:700;letter-spacing:.1em;text-t
 
     <section class="card">
       <div class="hd"><h2><span class="num">2</span>Buy back and burn</h2></div>
-      <p class="sub">Pick dollars. Your wallet pays that much ETH, turned into ETH at the live ETH price on Robinhood Chain. In one transaction it buys <span class="sym">CAELUM</span> on its Pons v3 pool and sends every token straight to 0x…dEaD. If the price moves more than 5%, it cancels and the ETH stays in your wallet.</p>
+      <p class="sub">Pick dollars. Your wallet pays that much ETH, turned into ETH at the live ETH price on Robinhood Chain. In one transaction it buys <span class="sym">CAELUM</span> on Pons, on its curve or in its pool, and sends every token straight to 0x…dEaD. If the price moves more than 5%, it cancels and the ETH stays in your wallet.</p>
       <label for="usd">Amount in dollars <small id="maxUsd"></small></label>
       <div class="chips" id="chips"><button type="button" data-usd="5">$5</button><button type="button" data-usd="10">$10</button><button type="button" data-usd="20">$20</button><button type="button" data-usd="50">$50</button><button type="button" data-usd="100">$100</button></div>
       <div class="row" style="margin-top:10px"><input type="number" id="usd" min="1" step="1" placeholder="Or type dollars, for example 15" inputmode="decimal"><button class="btn ghost" id="quoteBtn">Check the price</button></div>
@@ -126,6 +126,16 @@ summary{cursor:pointer;font-size:13px;font-weight:700;letter-spacing:.1em;text-t
       <div class="quote" id="devQuote" hidden></div>
       <div class="row" style="margin-top:14px"><button class="btn ghost" id="devCheck">Check balance</button><button class="btn danger" id="devBtn" disabled>Burn all my <span class="sym">CAELUM</span></button></div>
       <div class="msg" id="devMsg" hidden></div>
+    </section>
+
+    <section class="card full" id="padCard">
+      <div class="hd"><h2><span class="num">4</span>Launchpad contract</h2><span class="tag" id="padTag">Not deployed</span></div>
+      <p class="sub"><b>Deploy</b> puts the Caelum contract on Robinhood Chain and publishes its source code. Launching stays closed. <b>Open launching</b> lets anyone launch a coin with real ETH and cannot be undone, so it needs a link to an outside review first.</p>
+      <div class="quote" id="padQuote" hidden></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="padDeploy">Deploy, launching closed</button><button class="btn ghost" id="padVerify" hidden>Publish the source code again</button></div>
+      <div id="padOpenBox" hidden><label for="padReview">Link to the outside review</label><div class="row"><input type="text" id="padReview" placeholder="https://…" spellcheck="false"><button class="btn danger" id="padOpen">Open launching</button></div></div>
+      <div id="padHideBox" hidden><label for="padCoin">Hide a coin from the lists</label><div class="row"><input type="text" id="padCoin" placeholder="0x… coin address" spellcheck="false"><button class="btn ghost" id="padHide">Hide</button><button class="btn ghost" id="padShow">Show again</button></div><p class="sub" style="margin-top:8px">For stolen names or harmful pictures. Its text and picture disappear from the site. Holders can still sell or take their ETH back on its own page.</p></div>
+      <div class="msg" id="padMsg" hidden></div>
     </section>
 
     <section class="card full">
