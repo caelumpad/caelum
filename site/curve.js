@@ -18,22 +18,29 @@
       if (R - s.raised < 1e-9) { s.raised = R; s.sold = C; s.state = 'laurel'; }
       return { tokens: out, used: used, back: eth - used };
     }
-    function quoteSell(t) { return s.raised - (K / (T0 - s.sold + t) - V); }
+    // Until the laurel a wallet can take out at most the ETH it still has in. If its coins are worth more,
+    // only as many as cover that are taken and it keeps the rest.
+    function quoteSell(n, t) {
+      var w = wal(n), x = V + s.raised, y = T0 - s.sold; t = Math.min(t, w.tokens);
+      var gross = x - K / (y + t), capped = false;
+      if (gross > w.net + 1e-12) { gross = w.net; t = Math.min(t, K / (x - gross) - y); capped = true; }
+      return { gross: Math.max(0, gross), tokens: t, eth: Math.max(0, gross) * (1 - c.feePct / 100), capped: capped };
+    }
     function sell(n, t) {
       var w = wal(n); t = Math.min(t, w.tokens);
       if (s.state !== 'sky' || !(t > 0)) return null;
-      var gross = Math.min(quoteSell(t), s.raised), fee = gross * c.feePct / 100;
+      var q = quoteSell(n, t), gross = q.gross, fee = gross * c.feePct / 100; t = q.tokens;
+      if (!(gross > 1e-12)) return null;
       s.raised -= gross; s.sold -= t; s.fees += fee; w.tokens -= t; w.net -= gross; w.got += gross - fee;
       if (s.sold < 1e-3) { s.sold = 0; s.raised = 0; }
-      return { eth: gross - fee };
+      return { eth: gross - fee, tokens: t, capped: q.capped };
     }
-    // Soft landing: the ETH left is shared by what each wallet still has in, so everyone gets the same percentage.
+    // Soft landing: every wallet takes back all the ETH it still has in. The curve always holds exactly that much.
     function land() {
       if (s.state !== 'sky') return null;
-      var sum = 0, k; for (k in s.w) sum += Math.max(0, s.w[k].net);
-      var pct = sum > 0 ? Math.min(1, s.raised / sum) : 0, paid = {};
-      for (k in s.w) { paid[k] = Math.max(0, s.w[k].net) * pct; s.w[k].got += paid[k]; s.w[k].tokens = 0; }
-      s.state = 'landed'; return { pct: pct, paid: paid };
+      var k, paid = {};
+      for (k in s.w) { paid[k] = s.w[k].net; s.w[k].got += paid[k]; s.w[k].net = 0; s.w[k].tokens = 0; }
+      s.state = 'landed'; return { paid: paid };
     }
     return { s: s, wal: wal, price: price, buy: buy, sell: sell, quoteSell: quoteSell, land: land, cap: function () { return price() * c.supply; }, capAt: function (e) { return (V + e) * (V + e) / K * c.supply; } };
   }

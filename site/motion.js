@@ -4,7 +4,7 @@
   var nav = $('.nav'), hero = $('#hero'), stage = $('#stage');
 
   // Reveal blocks as they come into view, with a small stagger inside each group.
-  var sel = 'main h2, .eye, .lead, .rise>img, .steps li, .tab, details, .desk, .forge h1, .field, .closed, .view, .end .btn, .col, .more';
+  var sel = 'main h2:not(.claims h2), .eye, .lead, .rise>img, .steps li, .tab, details, .desk, .forge h1, .field, .closed, .view, .end .btn, .col, .more';
   var io = 'IntersectionObserver' in window && !still ? new IntersectionObserver(function (es) {
     es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('on'); io.unobserve(e.target); } });
   }, { rootMargin: '0px 0px -8% 0px' }) : null;

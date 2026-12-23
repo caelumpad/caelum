@@ -26,7 +26,7 @@
   var shown = { e: 0, y: null, raised: 0, cap: 0, hold: 0, worth: 0 }, aim = {}, anim = 0;
   function target() {
     var s = g.s, y = g.wal('you'), live = s.state === 'sky';
-    aim = { e: s.raised, raised: s.raised, cap: g.cap(), hold: y.tokens, worth: live && y.tokens ? g.quoteSell(y.tokens) * (1 - C.feePct / 100) : 0, landed: s.state === 'landed' };
+    aim = { e: s.raised, raised: s.raised, cap: g.cap(), hold: y.tokens, worth: live && y.tokens ? g.quoteSell('you', y.tokens).eth : 0, landed: s.state === 'landed' };
   }
   function paint() {
     var s = g.s, p = pt(shown.e), y = shown.y == null ? p.y : shown.y;
@@ -53,7 +53,7 @@
     var live = g.s.state === 'sky';
     air.dataset.state = g.s.state;
     document.querySelectorAll('[data-buy]').forEach(function (b) { b.disabled = !live; });
-    $('half').disabled = $('all').disabled = !live || g.wal(who()).tokens < 1;
+    $('half').disabled = $('all').disabled = !live || g.wal(who()).tokens < 1 || g.wal(who()).net < 1e-9;
     $('wait').disabled = !live || g.s.raised <= 0;
   }
   function chip(text, cls) {
@@ -79,13 +79,13 @@
   });
   function sell(part) {
     var r = g.sell(who(), g.wal(who()).tokens * part); if (!r) return; update();
-    chip('\u2212' + eth(r.eth), 'dn'); say(name() + ' sold for ' + eth(r.eth) + ' after the fee. The price moved down the same curve.');
+    chip('\u2212' + eth(r.eth), 'dn'); say(name() + ' sold for ' + eth(r.eth) + ' after the fee.' + (r.capped ? ' That is all the ETH ' + (who() === 'you' ? 'you' : 'they') + ' had in, so ' + tok(g.wal(who()).tokens) + ' ' + label + ' stay in the wallet until the laurel.' : ' The price moved down the same curve.'));
   }
   $('half').onclick = function () { sell(.5); };
   $('all').onclick = function () { sell(1); };
   $('wait').onclick = function () {
     var r = g.land(); if (!r) return; update(1800);
-    say('72 hours passed without a laurel. Every buyer gets back ' + (r.pct > .9995 ? '100' : (r.pct * 100).toFixed(1)) + '% of what they still had in' + (r.paid.you ? ', and your share is ' + eth(r.paid.you) : '') + '. Trading fees are not returned.');
+    say('72 hours passed without a laurel. Every wallet takes back all the ETH it still had in' + (r.paid.you > 1e-9 ? ', and you get ' + eth(r.paid.you) : '') + '. Trading fees are not returned.');
   };
   $('reset').onclick = start;
   document.querySelectorAll('[name=who]').forEach(function (r) { r.onchange = buttons; });

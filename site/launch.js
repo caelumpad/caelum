@@ -30,13 +30,26 @@
   ['dragover', 'dragleave', 'drop'].forEach(function (e) {
     $('drop').addEventListener(e, function (v) { v.preventDefault(); this.classList.toggle('over', e === 'dragover'); if (e === 'drop') load(v.dataTransfer.files[0]); });
   });
-  $('form').onsubmit = function (e) {
-    e.preventDefault(); read();
+  function valid() {
+    read();
     var bad = { name: !c.name, tick: c.ticker.length < 2, link: !!c.link && !/^https:\/\/\S+$/.test(c.link) }, first;
     Object.keys(bad).forEach(function (k) { $('e-' + k).hidden = !bad[k]; $(k).setAttribute('aria-invalid', bad[k]); if (bad[k] && !first) first = $(k); });
-    if (first) return first.focus();
-    Coin.set(c); location.href = 'index.html#rehearse';
+    if (first) { first.focus(); return false; }
+    Coin.set(c); return true;
+  }
+  $('form').onsubmit = function (e) { e.preventDefault(); if (valid()) location.href = 'index.html#rehearse'; };
+  $('golive').onclick = async function () {
+    if (!valid()) return; var b = this; b.disabled = true;
+    try {
+      var img = ''; await Pad.connect();
+      if (c.img) { Pad.say('Saving the picture…'); var pic = blob(c.img); if (pic.size > 78000 || !/webp|jpeg/.test(pic.type)) pic = await small(c.img); img = (await Pad.api('image', pic)).img; }
+      var r = await Pad.send({ action: 'launch', name: c.name, symbol: c.ticker, desc: c.desc, link: c.link, first: c.first || 0, img: img }, 'Confirm the launch in your wallet.' + (c.first > 0 ? ' It includes your first buy of ' + c.first + ' ETH.' : ''));
+      Coin.set({}); location.href = 'coin.html?c=' + r.token;
+    } catch (e) { Pad.say(Pad.why(e), 'bad'); b.disabled = false; }
   };
+  // Read directly from the data URL: the site's security policy does not allow fetching one.
+  function blob(u) { var h = u.indexOf(','), b = atob(u.slice(h + 1)), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new Blob([a], { type: u.slice(5, u.indexOf(';')) }); }
+  function small(u) { return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { var k = document.createElement('canvas'); k.width = k.height = 320; var x = k.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 320, 320); x.drawImage(i, 0, 0, 320, 320); k.toBlob(function (b) { b && b.size < 78000 ? ok(b) : no(new Error('That picture is too detailed. Try a simpler one.')); }, 'image/jpeg', .72); }; i.onerror = function () { no(new Error('That file could not be read as a picture.')); }; i.src = u; }); }
   document.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { $('first').value = +b.dataset.f ? b.dataset.f : ''; draw(); }; });
   if (c.img) { $('thumb').src = c.img; $('thumb').hidden = false; }
   draw();

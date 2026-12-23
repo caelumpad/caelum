@@ -1,0 +1,51 @@
+/* Coins, the coin page and the wallet. Loaded last. */
+.ifopen{display:none!important}.isopen .ifopen{display:revert!important}.isopen .ifclosed{display:none!important}
+.isopen .btn.ifopen{display:inline-flex!important}.isopen .cbar.ifopen{display:flex!important}
+.acts{margin-top:28px;display:flex;flex-wrap:wrap;gap:12px}.isopen .acts .reh{background:var(--marble);border-color:var(--line);color:var(--ink)}.isopen .acts .reh:hover{border-color:var(--ink)}
+.fineprint{margin-top:14px;font-size:15px;color:var(--soft)}
+.wmsg{margin-top:14px;padding:12px 14px;border-radius:8px;background:#fff;border:1px solid var(--line);font-size:15px;line-height:1.5;overflow-wrap:anywhere}.wmsg.bad{border-color:#dba9a4;color:var(--crimson-d);background:#fcf3f2}.wmsg.ok{border-color:#a9cfb6;color:#1d6b3a;background:#f2f9f4}
+.wpick{border:0;border-radius:14px;padding:26px;width:min(380px,calc(100vw - 40px));background:var(--marble);color:var(--ink);box-shadow:0 30px 80px rgba(20,35,59,.4)}.wpick::backdrop{background:rgba(20,35,59,.45)}
+.wpick h2{font-size:24px;margin-bottom:16px}.wpick .btn{width:100%;margin-top:8px;gap:12px;justify-content:flex-start;padding:0 16px}
+/* list */
+.coins{padding-top:clamp(44px,6vw,76px);min-height:70vh}.coins h1,.cid h1{font-size:clamp(34px,4.6vw,56px);overflow-wrap:anywhere}
+.chead{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap}
+.cbar{gap:14px;margin-top:34px;flex-wrap:wrap;justify-content:space-between}
+.tabset{display:flex;background:#d9e3ee;border-radius:9px;padding:4px}.tabset button{font:600 16px/1 var(--body);color:var(--ink);border:0;background:none;padding:12px 20px;border-radius:6px;cursor:pointer}.tabset button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px rgba(20,35,59,.2)}
+input[type=search]{font:400 16px/1.4 var(--body);color:var(--ink);background:#fff;border:1px solid #8296ad;border-radius:8px;padding:10px 14px;width:min(320px,100%)}
+.clist{list-style:none;margin:22px 0 0;padding:0}.clist li{border-top:1px solid var(--line)}.clist li:last-child{border-bottom:1px solid var(--line)}
+.clist a{display:grid;grid-template-columns:56px minmax(0,1.3fr) minmax(0,1fr) 120px;gap:20px;align-items:center;padding:14px 8px;text-decoration:none;transition:background .2s}.clist a:hover{background:var(--marble)}
+.clist img{width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid #d9c38f;background:#fff}
+.cw b{display:block;font-size:19px;font-weight:650;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tick{font-weight:650;color:var(--gold);font-size:15px}
+.cp span{font-variant-numeric:tabular-nums;font-size:16px}.cp .bar{margin-top:7px;background:#d3dee9}.ct{white-space:nowrap;text-align:right;color:var(--soft);font-variant-numeric:tabular-nums}
+.cempty{padding:44px 0;color:var(--soft);font-size:18px}.cempty .btn{margin-top:18px}
+/* coin page */
+.cpage{padding:clamp(32px,4vw,56px) 0 96px;min-height:75vh;background:linear-gradient(rgba(232,239,246,.1),var(--air) 340px),url(assets/sky.webp) center top/100% auto no-repeat}
+.cload{padding:80px 0;font-size:19px}.cgrid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:clamp(28px,4vw,60px);align-items:start}.cgrid[hidden]{display:none}.cmain{min-width:0}
+.cid{display:grid;grid-template-columns:170px minmax(0,1fr);gap:28px;align-items:center}.cid .coin3d{--d:164px;--th:12px;height:176px;margin:0}.cid p{margin-top:8px;overflow-wrap:anywhere}.cid .tick{font-size:18px}
+.clinks{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:15px}.clinks a{text-underline-offset:4px;padding:4px 0}
+.cstate{margin-top:32px;background:var(--marble);border:1px solid var(--line);border-radius:14px;padding:22px 24px}.cline{display:flex;justify-content:space-between;gap:16px;font-size:20px;font-variant-numeric:tabular-nums}.cline b{font-weight:650}
+.cstate .bar{height:10px;margin-top:12px;background:#d9e3ee}.cstate p{margin-top:12px;color:var(--soft);font-size:16px}
+.cn{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 20px;margin:24px 0 0}.cn dd{margin:0}
+.cmain h2{font:650 20px/1.3 var(--body);text-transform:none;margin:34px 0 0}.cchart{position:relative}.cchart svg{display:block;width:100%;height:180px;margin-top:12px;border-bottom:1px solid var(--line)}.cchart .l{fill:none;stroke:#a9761f;stroke-width:2;vector-effect:non-scaling-stroke}.cchart .f{fill:rgba(200,154,58,.18)}
+.cax{position:absolute;right:0;top:4px;font-size:13px;color:var(--soft);text-align:right;pointer-events:none}
+.cscroll{overflow-x:auto}.ctr{margin-top:12px;font-size:16px}.ctr th,.ctr td{width:auto;padding:10px 14px 10px 0;color:var(--ink);font-weight:400;white-space:nowrap}.ctr th{color:var(--soft);font-size:14px;border:0}.ctr .b .sd{color:#1d6b3a}.ctr .s .sd{color:var(--crimson)}
+.cdesk{position:sticky;top:88px;box-shadow:0 18px 44px rgba(20,35,59,.16)}.cdesk .wrow .btn{width:100%;min-height:44px;margin-bottom:16px}.cdesk h2{font:650 20px/1.3 var(--body);text-transform:none}.cdesk h2+p{margin:6px 0 14px;color:var(--soft)}
+.alab{display:block;font-weight:600;margin:14px 0 6px}.cdesk .wide{width:100%;margin-top:14px}.qt,.mine{margin:14px 0 0}.qt div,.mine div{display:flex;justify-content:space-between;gap:16px;padding:6px 0;font-size:16px}.qt dt,.mine dt{color:var(--soft)}.qt dd,.mine dd{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.mine{border-top:1px solid var(--line);padding-top:10px;margin-top:18px}.feebox{border-top:1px solid var(--line);padding-top:16px;margin-top:12px}[hidden]{display:none!important}
+@media(max-width:900px){.cgrid{display:flex;flex-direction:column;align-items:stretch;gap:0}.cmain{display:contents}.cid{order:1}.cstate{order:2}.cdesk{position:static;order:3;margin-top:22px}.cmain>*{order:4}.cmain>.cid{order:1}.cmain>.cstate{order:2}.clist a{grid-template-columns:48px minmax(0,1fr) auto;gap:6px 14px}.clist img{width:48px;height:48px}.cp{grid-column:2/4;grid-row:2}}
+@media(max-width:560px){.cid{grid-template-columns:96px minmax(0,1fr);gap:16px}.cid .coin3d{--d:94px;--th:8px;height:104px}.cn{grid-template-columns:1fr 1fr}.ctr{display:table}.ctr thead{display:table-header-group}.ctr tbody{display:table-row-group}.ctr tr{display:table-row;padding:0}.ctr th,.ctr td{display:table-cell;border-top:1px solid var(--line);padding:9px 12px 9px 0}.acts .btn{width:100%}.cbar input{width:100%}}
+footer nav a.ifopen,.isopen footer nav a.ifopen{align-items:center}.isopen footer nav a.ifopen{display:inline-flex!important}
+@media(max-width:560px){.nav .wrap{gap:16px}.nav .btn{flex:none;padding:0 14px;font-size:15px}.nav .brand{gap:8px;font-size:20px}}
+@media(max-width:374px){.isopen .nav a.l.ifopen{display:none!important}}
+@media(max-width:560px){.cpage{background-size:100% 100%,auto 360px}}
+/* ornaments cut from the coin logo itself (tools-elements.py): the laurel as a band and a ring, and the sun disc */
+footer{position:relative}footer:before{content:"";position:absolute;left:50%;top:-16px;width:min(700px,88vw);height:32px;transform:translateX(-50%);background:url(assets/el-band.webp) center/auto 100% no-repeat;filter:drop-shadow(0 2px 5px rgba(20,35,59,.35));pointer-events:none}
+#questions{position:relative}#questions:before{content:"";position:absolute;left:50%;top:-15px;width:min(650px,86vw);height:30px;transform:translateX(-50%);background:url(assets/el-band.webp) center/auto 100% no-repeat;filter:drop-shadow(0 2px 4px rgba(20,35,59,.22));pointer-events:none}
+.eye:before{width:14px!important;height:14px!important;background:url(assets/el-sun.webp) center/contain no-repeat!important;filter:drop-shadow(0 1px 1px rgba(20,35,59,.25))}
+.state i{width:13px;height:13px;margin-top:4px;background:url(assets/el-sun.webp) center/contain no-repeat}
+.cstate .bar,.cp .bar{overflow:visible}.cstate .bar i,.cp .bar i{position:relative;min-width:2px}
+.cstate .bar i:after,.cp .bar i:after{content:"";position:absolute;right:-9px;top:50%;width:20px;height:20px;transform:translateY(-50%);background:url(assets/el-sun.webp) center/contain no-repeat;filter:drop-shadow(0 1px 2px rgba(20,35,59,.35))}.cp .bar i:after{width:16px;height:16px;right:-7px}
+.coins{background:linear-gradient(rgba(232,239,246,.1),var(--air) 320px),url(assets/sky.webp) center top/100% auto no-repeat}
+.cempty{text-align:center;padding:56px 0 64px}.cempty:before{content:"";display:block;width:128px;height:128px;margin:0 auto 22px;background:url(assets/el-ring.webp) center/contain no-repeat;filter:drop-shadow(0 6px 14px rgba(20,35,59,.18))}
+@media (max-width:600px){footer:before{height:22px;top:-11px}#questions:before{height:20px;top:-10px}.cempty:before{width:104px;height:104px}}
+.coins,.cpage{background-size:auto,max(100%,1400px) auto}
