@@ -49,3 +49,4 @@ footer{position:relative}footer:before{content:"";position:absolute;left:50%;top
 .cempty{text-align:center;padding:56px 0 64px}.cempty:before{content:"";display:block;width:128px;height:128px;margin:0 auto 22px;background:url(assets/el-ring.webp) center/contain no-repeat;filter:drop-shadow(0 6px 14px rgba(20,35,59,.18))}
 @media (max-width:600px){footer:before{height:22px;top:-11px}#questions:before{height:20px;top:-10px}.cempty:before{width:104px;height:104px}}
 .coins,.cpage{background-size:auto,max(100%,1400px) auto}
+.cempty p{margin-left:auto;margin-right:auto}
